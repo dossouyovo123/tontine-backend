@@ -30,6 +30,10 @@ return Application::configure(basePath: dirname(__DIR__))
     })
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->statefulApi();
+        $middleware->alias([
+            'principal'        => \App\Http\Middleware\EnsurePrincipal::class,
+            'password.changed' => \App\Http\Middleware\EnsurePasswordChanged::class,
+        ]);
         $middleware->redirectGuestsTo(fn () => response()->json([
             'message' => 'Non authentifié. Token invalide ou expiré.'
         ], 401));

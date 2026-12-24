@@ -80,6 +80,7 @@ class MembreController extends Controller
     $data['date_inscription'] = now()->toDateString();
     $data['is_active']        = true;
     $data['a_abandonne']      = false;
+    $data['cree_par']         = $request->user()->id;
 
     $membre = Membre::create($data);
     $membre->load('tontine');
