@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\{Benefice, Membre};
+use App\Console\Commands\PreleverMembres;
 use App\Services\TontineCalcService;
 use Carbon\Carbon;
 use Illuminate\Http\{Request, JsonResponse};
@@ -48,6 +49,13 @@ class BeneficeController extends Controller
     public function calculer(Request $request): JsonResponse
     {
         $annee = (int) ($request->annee ?? now()->year);
+
+        if ($annee >= PreleverMembres::PREMIER_CYCLE_AUTO) {
+            return response()->json([
+                'message' => "À partir du cycle " . PreleverMembres::PREMIER_CYCLE_AUTO
+                    . ", le prélèvement est automatique après 4 semaines payées.",
+            ], 422);
+        }
 
         // Vérifie qu'on est bien à la semaine 52 (ou après)
         $semaineCourante = $this->calc->semaineCourante($annee);
