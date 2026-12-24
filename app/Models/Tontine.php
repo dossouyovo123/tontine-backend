@@ -36,7 +36,7 @@ class Tontine extends Model
         $ordre = ['petits', 'moyens', 'grands', 'premium'];
 
         return static::where('is_active', true)
-            ->orderByRaw("FIELD(categorie, 'petits','moyens','grands','premium')")
+            ->orderByRaw("CASE categorie WHEN 'petits' THEN 1 WHEN 'moyens' THEN 2 WHEN 'grands' THEN 3 ELSE 4 END")
             ->orderBy('montant')
             ->get()
             ->groupBy('categorie')
