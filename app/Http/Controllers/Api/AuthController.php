@@ -32,6 +32,10 @@ class AuthController extends Controller
             ]);
         }
 
+        if (! $admin->is_active) {
+            return response()->json(['message' => 'Ce compte est désactivé.'], 403);
+        }
+
         $admin->tokens()->delete();
         $token = $admin->createToken('tontine-admin')->plainTextToken;
 
@@ -42,6 +46,8 @@ class AuthController extends Controller
                 'nom'       => $admin->nom,
                 'email'     => $admin->email,
                 'telephone' => $admin->telephone ?? null,
+                'role'      => $admin->role,
+                'must_change_password' => $admin->must_change_password,
             ],
         ]);
     }
@@ -69,6 +75,7 @@ class AuthController extends Controller
 
         if (isset($data['password'])) {
             $data['password'] = Hash::make($data['password']);
+            $request->user()->forceFill(['must_change_password' => false]);
         }
 
         $request->user()->update($data);

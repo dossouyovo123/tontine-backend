@@ -107,6 +107,17 @@ public function encaisser(Request $request): JsonResponse
     $membre  = Membre::with('tontine')->findOrFail($data['membre_id']);
     $montant = $membre->montant_cotisation;
 
+    $dejaPayee = Cotisation::with('encaissePar')
+        ->where('membre_id', $data['membre_id'])
+        ->where('num_semaine', $data['num_semaine'])
+        ->where('annee', $annee)
+        ->where('statut', 'paye')
+        ->first();
+
+    if ($dejaPayee) {
+        return response()->json(['message' => $this->messageDejaEncaisse($dejaPayee)], 409);
+    }
+
     $cotisation = Cotisation::updateOrCreate(
         [
             'membre_id'   => $data['membre_id'],
@@ -115,8 +126,10 @@ public function encaisser(Request $request): JsonResponse
         ],
         [
             'date_samedi' => $dateSamedi,
-            'montant'     => $montant,
-            'statut'      => 'paye',
+            'montant'      => $montant,
+            'statut'       => 'paye',
+            'encaisse_par' => $request->user()->id,
+            'encaisse_le'  => now(),
         ]
     );
 
@@ -145,9 +158,24 @@ public function encaisser(Request $request): JsonResponse
     // Annule un encaissement → statut 'impaye', montant 0
     // La ligne reste en DB (jamais supprimée)
     // ──────────────────────────────────────────────────────────
-    public function annuler(Cotisation $cotisation): JsonResponse
+    public function annuler(Request $request, Cotisation $cotisation): JsonResponse
     {
+        $admin = $request->user();
+
+        if ($admin->estPrincipal()) {
+            $request->validate(['motif' => 'required|string|min:3|max:255']);
+        } elseif (! $this->peutAnnulerSonEncaissement($admin->id, $cotisation)) {
+            return response()->json([
+                'message' => "Vous ne pouvez annuler que vos propres encaissements, le jour même.",
+            ], 403);
+        }
+
         $cotisation->marquerImpaye(); // via le helper du modèle
+        $cotisation->update([
+            'annule_par'       => $admin->id,
+            'annule_le'        => now(),
+            'motif_annulation' => $request->input('motif'),
+        ]);
 
         return response()->json([
             'message'     => 'Cotisation remise en impayé',
@@ -200,5 +228,22 @@ public function encaisser(Request $request): JsonResponse
             'total_paye'  => $payees->sum('montant'),
             'nb_semaines' => $payees->count(),
         ]);
+    }
+
+    private function peutAnnulerSonEncaissement(int $adminId, Cotisation $cotisation): bool
+    {
+        $tz = config('tontine.timezone');
+
+        return $cotisation->statut === 'paye'
+            && $cotisation->encaisse_par === $adminId
+            && $cotisation->encaisse_le?->timezone($tz)->isSameDay(now($tz));
+    }
+
+    private function messageDejaEncaisse(Cotisation $cotisation): string
+    {
+        $quand = ($cotisation->encaisse_le ?? $cotisation->updated_at)->timezone(config('tontine.timezone'));
+        $par   = $cotisation->encaissePar ? " par {$cotisation->encaissePar->nom}" : '';
+
+        return "Déjà encaissé{$par} le {$quand->format('d/m/Y')} à {$quand->format('H:i')}.";
     }
 }

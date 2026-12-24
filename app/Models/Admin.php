@@ -24,6 +24,13 @@ class Admin extends Authenticatable
     ];
 
     protected $casts = [
-        'password' => 'hashed',
+        'password'             => 'hashed',
+        'is_active'            => 'boolean',
+        'must_change_password' => 'boolean',
     ];
+
+    public function estPrincipal(): bool
+    {
+        return $this->role === 'principal';
+    }
 }

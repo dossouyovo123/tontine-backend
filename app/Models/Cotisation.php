@@ -12,6 +12,7 @@ class Cotisation extends Model
 {
     protected $fillable = [
         'membre_id', 'num_semaine', 'annee', 'date_samedi', 'montant', 'statut',
+        'encaisse_par', 'encaisse_le', 'annule_par', 'annule_le', 'motif_annulation',
     ];
 
     protected $casts = [
@@ -19,7 +20,14 @@ class Cotisation extends Model
         'montant'     => 'integer',
         'num_semaine' => 'integer',
         'annee'       => 'integer',
+        'encaisse_le' => 'datetime',
+        'annule_le'   => 'datetime',
     ];
+
+    public function encaissePar(): BelongsTo
+    {
+        return $this->belongsTo(Admin::class, 'encaisse_par');
+    }
 
     // ── Scopes utiles ─────────────────────────────────────────
     public function scopePayees($query)

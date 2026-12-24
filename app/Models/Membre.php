@@ -18,7 +18,7 @@ class Membre extends Model
     protected $fillable = [
         'num_registre', 'nom', 'telephone', 'adresse',
         'profession', 'is_active', 'a_abandonne', 'date_inscription',
-        'tontine_id',
+        'tontine_id', 'cree_par',
     ];
 
     protected $casts = [
