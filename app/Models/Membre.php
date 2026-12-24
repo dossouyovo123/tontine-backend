@@ -64,6 +64,11 @@ class Membre extends Model
         return $this->hasMany(Complement::class);
     }
 
+    public function benefices(): HasMany
+    {
+        return $this->hasMany(Benefice::class);
+    }
+
     public function tontine(): BelongsTo
     {
         return $this->belongsTo(Tontine::class);
