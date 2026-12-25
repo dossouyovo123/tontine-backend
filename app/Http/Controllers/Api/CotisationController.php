@@ -58,7 +58,8 @@ class CotisationController extends Controller
             ->get();
 
         // Indexer les cotisations par membre_id pour un accès O(1)
-        $cotisations = Cotisation::where('num_semaine', $semaine)
+        $cotisations = Cotisation::with('encaissePar:id,nom')
+            ->where('num_semaine', $semaine)
             ->where('annee', $annee)
             ->get()
             ->keyBy('membre_id');
@@ -73,6 +74,11 @@ class CotisationController extends Controller
                 'cotisation_id' => $cot?->id,                     // nécessaire pour l'annulation Flutter
                 'statut'        => $cot?->statut ?? 'impaye',
                 'paye'          => $cot?->statut === 'paye',
+                // Permet aux autres admins de voir le paiement avant de tenter un doublon.
+                'encaisse_par'  => $cot?->statut === 'paye' ? $cot->encaissePar?->nom : null,
+                'encaisse_a'    => $cot?->statut === 'paye' && $cot->encaisse_le
+                    ? $cot->encaisse_le->timezone(config('tontine.timezone'))->format('H:i')
+                    : null,
             ];
         });
 

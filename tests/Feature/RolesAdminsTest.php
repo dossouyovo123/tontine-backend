@@ -276,4 +276,20 @@ class RolesAdminsTest extends TestCase
 
         $this->postJson("/api/v1/admins/{$principal->id}/desactiver")->assertUnprocessable();
     }
+
+    public function test_la_liste_de_la_semaine_indique_qui_a_encaisse(): void
+    {
+        $koffi = $this->admin('secondaire', ['nom' => 'Koffi']);
+        $membre = $this->membre();
+        Sanctum::actingAs($koffi);
+        $this->encaisser($membre)->assertSuccessful();
+
+        Sanctum::actingAs($this->admin('secondaire'));
+        $ligne = collect($this->getJson('/api/v1/cotisations/semaine/5?annee=2027')
+            ->assertOk()->json('membres'))->firstWhere('membre_id', $membre->id);
+
+        $this->assertTrue($ligne['paye']);
+        $this->assertSame('Koffi', $ligne['encaisse_par']);
+        $this->assertSame('11:00', $ligne['encaisse_a']); // 10:00 UTC = 11:00 à Porto-Novo
+    }
 }
