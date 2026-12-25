@@ -3,19 +3,16 @@
 namespace App\Console\Commands;
 
 use App\Models\Membre;
+use App\Services\Prelevement;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 
 class PreleverMembres extends Command
 {
-    // Le cycle 2026 garde la règle V1 (prélèvement manuel en fin de cycle).
-    const PREMIER_CYCLE_AUTO = 2027;
-    const SEMAINES_AVANT_PRELEVEMENT = 4;
-
     protected $signature = 'tontine:prelever
                             {--dry-run : Affiche les prélèvements sans les créer}';
 
-    protected $description = 'Prélève une mise par membre et par cycle, dès 4 semaines payées.';
+    protected $description = 'Rattrape le prélèvement des membres payés mais pas encore prélevés.';
 
     public function handle(): int
     {
@@ -24,7 +21,7 @@ class PreleverMembres extends Command
 
         $this->info("=== Prélèvement automatique — cycle $annee ===");
 
-        if ($annee < self::PREMIER_CYCLE_AUTO) {
+        if ($annee < Prelevement::PREMIER_CYCLE_AUTO) {
             $this->info('Cycle géré par le prélèvement manuel de fin de cycle.');
             return self::SUCCESS;
         }
@@ -39,7 +36,7 @@ class PreleverMembres extends Command
             ->withSum(['cotisations as total_paye' => fn ($q) => $q
                 ->where('annee', $annee)->where('statut', 'paye')], 'montant')
             ->get()
-            ->filter(fn ($m) => $m->semaines_payees >= self::SEMAINES_AVANT_PRELEVEMENT);
+            ->filter(fn ($m) => $m->semaines_payees >= 1);
 
         $date  = now()->toDateString();
         $crees = 0;
@@ -55,7 +52,7 @@ class PreleverMembres extends Command
                     'total_cotise'     => (int) $membre->total_paye,
                     'montant_benefice' => $montant,
                     'date_prelevement' => $date,
-                    'notes'            => 'Prélèvement automatique après 4 semaines payées',
+                    'notes'            => 'Prélèvement automatique (rattrapage)',
                     'created_at'       => now(),
                     'updated_at'       => now(),
                 ]);

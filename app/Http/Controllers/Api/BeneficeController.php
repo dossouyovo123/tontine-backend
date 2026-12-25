@@ -4,7 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\{Benefice, Membre};
-use App\Console\Commands\PreleverMembres;
+use App\Services\Prelevement;
 use App\Services\TontineCalcService;
 use Carbon\Carbon;
 use Illuminate\Http\{Request, JsonResponse};
@@ -50,10 +50,10 @@ class BeneficeController extends Controller
     {
         $annee = (int) ($request->annee ?? now()->year);
 
-        if ($annee >= PreleverMembres::PREMIER_CYCLE_AUTO) {
+        if ($annee >= Prelevement::PREMIER_CYCLE_AUTO) {
             return response()->json([
-                'message' => "À partir du cycle " . PreleverMembres::PREMIER_CYCLE_AUTO
-                    . ", le prélèvement est automatique après 4 semaines payées.",
+                'message' => "À partir du cycle " . Prelevement::PREMIER_CYCLE_AUTO
+                    . ", le prélèvement est automatique dès le premier paiement.",
             ], 422);
         }
 
