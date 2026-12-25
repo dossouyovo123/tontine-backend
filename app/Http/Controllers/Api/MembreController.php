@@ -242,8 +242,8 @@ public function update(Request $request, Membre $membre): JsonResponse
                     'semaine'       => $sem,
                     'date_samedi'   => $this->calc->dateSamedi($sem, $annee)->format('d/m/Y'),
                     'paye'          => $paye,
-                    'montant'       => $paye ? (int) ($cot?->montant ?? TontineCalcService::MONTANT_HEBDO) : 0,
-                    'statut'        => $paye ? 'paye' : 'impaye',
+                    'montant'       => $paye ? (int) ($cot?->montant ?? TontineCalcService::MONTANT_HEBDO) : (int) ($cot?->montant ?? 0),
+                    'statut'        => in_array($cot?->statut, ['paye', 'partiel'], true) ? $cot->statut : 'impaye',
                     'cotisation_id' => $cot?->id,
                 ];
             })

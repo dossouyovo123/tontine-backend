@@ -91,8 +91,9 @@ class Membre extends Model
 
     public function getTotalCotiseCfaAttribute(): int
     {
+        // L'argent d'une semaine partielle est bien en caisse, même si la semaine ne compte pas.
         return (int) $this->cotisations()
-            ->where('statut', 'paye')
+            ->whereIn('statut', ['paye', 'partiel'])
             ->sum('montant');
     }
 

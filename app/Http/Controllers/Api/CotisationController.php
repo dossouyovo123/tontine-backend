@@ -9,6 +9,7 @@ use App\Http\Controllers\Controller;
 use App\Models\{Cotisation, Membre};
 use App\Services\{TontineCalcService, CotisationService};
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Http\JsonResponse;
 
 class CotisationController extends Controller
@@ -53,7 +54,8 @@ class CotisationController extends Controller
         $semaine = $semaine ?? $this->calc->semaineCourante();
         $annee   = (int) ($request->annee ?? now()->year);
 
-        $membres = Membre::where('is_active', true)
+        $membres = Membre::with('tontine')
+            ->where('is_active', true)
             ->where('a_abandonne', false)
             ->get();
 
@@ -74,6 +76,8 @@ class CotisationController extends Controller
                 'cotisation_id' => $cot?->id,                     // nécessaire pour l'annulation Flutter
                 'statut'        => $cot?->statut ?? 'impaye',
                 'paye'          => $cot?->statut === 'paye',
+                'montant_paye'  => $cot && $cot->statut !== 'impaye' ? $cot->montant : 0,
+                'reste'         => $cot?->statut === 'paye' ? 0 : $m->montant_cotisation - ($cot?->statut === 'partiel' ? $cot->montant : 0),
                 // Permet aux autres admins de voir le paiement avant de tenter un doublon.
                 'encaisse_par'  => $cot?->statut === 'paye' ? $cot->encaissePar?->nom : null,
                 'encaisse_a'    => $cot?->statut === 'paye' && $cot->encaisse_le
@@ -105,41 +109,69 @@ public function encaisser(Request $request): JsonResponse
         'membre_id'   => 'required|exists:membres,id',
         'num_semaine' => 'required|integer|between:1,52',
         'annee'       => 'sometimes|integer|min:2020|max:2100',
+        'montant'     => 'sometimes|integer|min:1',
     ]);
 
     $annee      = (int) ($data['annee'] ?? now()->year);
     $dateSamedi = $this->calc->dateSamedi($data['num_semaine'], $annee)->toDateString();
 
-    $membre  = Membre::with('tontine')->findOrFail($data['membre_id']);
-    $montant = $membre->montant_cotisation;
+    $membre = Membre::with('tontine')->findOrFail($data['membre_id']);
+    $mise   = $membre->montant_cotisation;
+    $admin  = $request->user();
 
-    $dejaPayee = Cotisation::with('encaissePar')
-        ->where('membre_id', $data['membre_id'])
-        ->where('num_semaine', $data['num_semaine'])
-        ->where('annee', $annee)
-        ->where('statut', 'paye')
-        ->first();
+    // Verrou sur la ligne : deux admins qui encaissent le même membre au même instant ne font pas de doublon.
+    $resultat = DB::transaction(function () use ($data, $annee, $dateSamedi, $mise, $admin) {
+        $cotisation = Cotisation::with('encaissePar')
+            ->where('membre_id', $data['membre_id'])
+            ->where('num_semaine', $data['num_semaine'])
+            ->where('annee', $annee)
+            ->lockForUpdate()
+            ->first();
 
-    if ($dejaPayee) {
-        return response()->json(['message' => $this->messageDejaEncaisse($dejaPayee)], 409);
-    }
+        if ($cotisation?->statut === 'paye') {
+            return response()->json(['message' => $this->messageDejaEncaisse($cotisation)], 409);
+        }
 
-    $cotisation = Cotisation::updateOrCreate(
-        [
+        $dejaVerse = $cotisation?->statut === 'partiel' ? $cotisation->montant : 0;
+        $reste     = $mise - $dejaVerse;
+        $montant   = $data['montant'] ?? $reste;
+
+        if ($montant > $reste) {
+            return response()->json([
+                'message' => 'Le reste à payer pour cette semaine est de '.number_format($reste, 0, ',', ' ').' F.',
+                'reste'   => $reste,
+            ], 422);
+        }
+
+        $cotisation ??= new Cotisation([
             'membre_id'   => $data['membre_id'],
             'num_semaine' => $data['num_semaine'],
             'annee'       => $annee,
-        ],
-        [
-            'date_samedi' => $dateSamedi,
-            'montant'      => $montant,
-            'statut'       => 'paye',
-            'encaisse_par' => $request->user()->id,
+        ]);
+        $total = $dejaVerse + $montant;
+        $cotisation->fill([
+            'date_samedi'  => $dateSamedi,
+            'montant'      => $total,
+            'statut'       => $total >= $mise ? 'paye' : 'partiel',
+            'encaisse_par' => $admin->id,
             'encaisse_le'  => now(),
-        ]
-    );
+        ])->save();
 
-    
+        $cotisation->versements()->create([
+            'montant'      => $montant,
+            'encaisse_par' => $admin->id,
+            'encaisse_le'  => now(),
+        ]);
+
+        return $cotisation;
+    });
+
+    if ($resultat instanceof JsonResponse) {
+        return $resultat;
+    }
+
+    $cotisation = $resultat;
+    $membre->refresh();
 
     return response()->json([
         'id'              => $cotisation->id,
@@ -147,15 +179,16 @@ public function encaisser(Request $request): JsonResponse
         'annee'           => $cotisation->annee,
         'date_samedi'     => $cotisation->date_samedi->format('d/m/Y'),
         'montant'         => $cotisation->montant,
+        'reste'           => max(0, $mise - $cotisation->montant),
         'statut'          => $cotisation->statut,
-        'paye'            => true,
+        'paye'            => $cotisation->statut === 'paye',
         'membre'          => [
             'id'                 => $membre->id,
             'nom'                => $membre->nom,
             'semaines_cotisees'  => $membre->semaines_cotisees,
             'total_cotise_cfa'   => $membre->total_cotise_cfa,
             'est_eligible_moto'  => $membre->est_eligible_moto,
-            'montant_cotisation' => $montant,
+            'montant_cotisation' => $mise,
         ],
     ], 201);
 }
@@ -176,6 +209,7 @@ public function encaisser(Request $request): JsonResponse
             ], 403);
         }
 
+        $cotisation->versements()->actifs()->update(['annule_le' => now()]);
         $cotisation->marquerImpaye(); // via le helper du modèle
         $cotisation->update([
             'annule_par'       => $admin->id,
@@ -240,9 +274,13 @@ public function encaisser(Request $request): JsonResponse
     {
         $tz = config('tontine.timezone');
 
-        return $cotisation->statut === 'paye'
-            && $cotisation->encaisse_par === $adminId
-            && $cotisation->encaisse_le?->timezone($tz)->isSameDay(now($tz));
+        $versements = $cotisation->versements()->actifs()->get();
+
+        // Tous les versements de la semaine doivent être les siens, et du jour même.
+        return in_array($cotisation->statut, ['paye', 'partiel'], true)
+            && $versements->isNotEmpty()
+            && $versements->every(fn ($v) => $v->encaisse_par === $adminId
+                && $v->encaisse_le->timezone($tz)->isSameDay(now($tz)));
     }
 
     private function messageDejaEncaisse(Cotisation $cotisation): string

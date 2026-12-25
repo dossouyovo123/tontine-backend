@@ -7,6 +7,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Cotisation extends Model
 {
@@ -27,6 +28,11 @@ class Cotisation extends Model
     public function encaissePar(): BelongsTo
     {
         return $this->belongsTo(Admin::class, 'encaisse_par');
+    }
+
+    public function versements(): HasMany
+    {
+        return $this->hasMany(CotisationVersement::class);
     }
 
     // ── Scopes utiles ─────────────────────────────────────────

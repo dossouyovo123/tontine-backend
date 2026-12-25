@@ -3,7 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Models\Cotisation;
+use App\Models\CotisationVersement;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -19,14 +19,15 @@ class CaisseController extends Controller
         $jour  = Carbon::parse($request->input('date', now($tz)->toDateString()), $tz);
         $admin = $request->user();
 
-        $lignes = Cotisation::query()
-            ->join('admins', 'admins.id', '=', 'cotisations.encaisse_par')
-            ->where('cotisations.statut', 'paye')
-            ->whereBetween('cotisations.encaisse_le', [$jour->copy()->startOfDay()->utc(), $jour->copy()->endOfDay()->utc()])
-            ->when(! $admin->estPrincipal(), fn ($q) => $q->where('cotisations.encaisse_par', $admin->id))
+        // Chaque versement compte pour l'admin qui l'a reçu, même si un autre a complété la semaine.
+        $lignes = CotisationVersement::query()
+            ->join('admins', 'admins.id', '=', 'cotisation_versements.encaisse_par')
+            ->whereNull('cotisation_versements.annule_le')
+            ->whereBetween('cotisation_versements.encaisse_le', [$jour->copy()->startOfDay()->utc(), $jour->copy()->endOfDay()->utc()])
+            ->when(! $admin->estPrincipal(), fn ($q) => $q->where('cotisation_versements.encaisse_par', $admin->id))
             ->groupBy('admins.id', 'admins.nom')
             ->orderBy('admins.nom')
-            ->selectRaw('admins.id as admin_id, admins.nom as nom, count(*) as nb_encaissements, sum(cotisations.montant) as total')
+            ->selectRaw('admins.id as admin_id, admins.nom as nom, count(*) as nb_encaissements, sum(cotisation_versements.montant) as total')
             ->get()
             ->map(fn ($l) => [
                 'admin_id'         => (int) $l->admin_id,
