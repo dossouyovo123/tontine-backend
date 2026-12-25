@@ -164,4 +164,18 @@ class VersementLibreTest extends TestCase
             'membre_id' => $membre->id, 'num_semaine' => 52, 'annee' => 2026, 'montant' => 10000,
         ])->assertCreated()->assertJsonPath('repartition.0.num_semaine', 50);
     }
+
+    public function test_un_versement_peut_couvrir_25_semaines_d_un_coup(): void
+    {
+        $membre = $this->membre();
+
+        $this->encaisser($membre, 25 * 10000)->assertCreated()
+            ->assertJsonCount(25, 'repartition')
+            ->assertJsonPath('repartition.24.num_semaine', 30)
+            ->assertJsonPath('repartition.24.statut', 'paye');
+
+        $ligne = collect($this->getJson('/api/v1/cotisations/semaine/6?annee=2027')->json('membres'))
+            ->firstWhere('membre_id', $membre->id);
+        $this->assertSame(30, $ligne['avance_jusqu_a']);
+    }
 }
