@@ -55,7 +55,7 @@ class PreleverMembresTest extends TestCase
         }
     }
 
-    public function test_preleve_une_mise_apres_quatre_semaines_payees(): void
+    public function test_rattrape_un_membre_paye_mais_pas_preleve(): void
     {
         $membre = $this->membre(5000);
         $this->cotiser($membre, 4);
@@ -70,10 +70,10 @@ class PreleverMembresTest extends TestCase
         $this->assertSame('2027-02-07', $benefice->date_prelevement->toDateString());
     }
 
-    public function test_ne_preleve_pas_avant_quatre_semaines_payees(): void
+    public function test_ne_preleve_pas_sans_semaine_payee(): void
     {
         $membre = $this->membre();
-        $this->cotiser($membre, 3);
+        $this->cotiser($membre, 0);
 
         $this->artisan('tontine:prelever')->assertSuccessful();
 
@@ -131,6 +131,16 @@ class PreleverMembresTest extends TestCase
         $this->artisan('tontine:prelever')->assertSuccessful();
 
         $this->assertSame(0, Benefice::count());
+    }
+
+    public function test_rattrape_des_la_premiere_semaine_payee(): void
+    {
+        $membre = $this->membre(5000);
+        $this->cotiser($membre, 1);
+
+        $this->artisan('tontine:prelever')->assertSuccessful();
+
+        $this->assertSame(5000, Benefice::sole()->montant_benefice);
     }
 
     public function test_dry_run_ne_cree_rien(): void

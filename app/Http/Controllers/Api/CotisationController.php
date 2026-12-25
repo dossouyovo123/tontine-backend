@@ -7,7 +7,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\{Cotisation, Membre};
-use App\Services\{TontineCalcService, CotisationService};
+use App\Services\{TontineCalcService, CotisationService, Prelevement};
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 
@@ -139,7 +139,7 @@ public function encaisser(Request $request): JsonResponse
         ]
     );
 
-    
+    $prelevement = Prelevement::apresPaiement($membre, $annee);
 
     return response()->json([
         'id'              => $cotisation->id,
@@ -157,6 +157,7 @@ public function encaisser(Request $request): JsonResponse
             'est_eligible_moto'  => $membre->est_eligible_moto,
             'montant_cotisation' => $montant,
         ],
+        'prelevement'     => $prelevement ? ['montant' => $prelevement->montant_benefice] : null,
     ], 201);
 }
     // ──────────────────────────────────────────────────────────
@@ -182,6 +183,7 @@ public function encaisser(Request $request): JsonResponse
             'annule_le'        => now(),
             'motif_annulation' => $request->input('motif'),
         ]);
+        Prelevement::apresAnnulation($cotisation->membre, $cotisation->annee);
 
         return response()->json([
             'message'     => 'Cotisation remise en impayé',
