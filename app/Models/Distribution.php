@@ -11,15 +11,24 @@ class Distribution extends Model
 {
     protected $fillable = [
         'membre_id', 'montant', 'date_distribution', 'note',
+        'recu', 'signature', 'signe_le', 'remis_par',
     ];
+
+    protected $hidden = ['signature'];
  
     protected $casts = [
         'date_distribution' => 'date',
         'montant'           => 'integer',
+        'signe_le'          => 'datetime',
     ];
  
     public function membre(): BelongsTo
     {
         return $this->belongsTo(Membre::class);
+    }
+
+    public function remisPar(): BelongsTo
+    {
+        return $this->belongsTo(Admin::class, 'remis_par');
     }
 }?>

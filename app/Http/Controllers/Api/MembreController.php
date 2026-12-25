@@ -130,6 +130,7 @@ class MembreController extends Controller
             'id'                => $d->id,
             'montant'           => (int) $d->montant,
             'note'              => $d->note,
+            'signee'            => $d->signe_le !== null,
             'date_distribution' => Carbon::parse($d->date_distribution)->format('d/m/Y'),
         ]);
 

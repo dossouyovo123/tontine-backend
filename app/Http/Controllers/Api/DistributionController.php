@@ -112,12 +112,26 @@ public function soldes(): JsonResponse
             'membre_id'         => 'required|exists:membres,id',
             'montant'           => 'required|integer|min:1',
             'date_distribution' => 'required|date',
+            'note'              => 'nullable|string|max:500',
+            // Signature du membre dessinée sur le téléphone (PNG en base64, ~300 Ko au plus).
+            'signature'         => ['required', 'string', 'max:400000', 'starts_with:data:image/png;base64,',
+                function ($attribute, $value, $fail) {
+                    $png = base64_decode(substr($value, 22), true);
+                    if ($png === false || ! str_starts_with($png, "\x89PNG\r\n\x1a\n")) {
+                        $fail('La signature du membre est illisible.');
+                    }
+                }],
+        ], [
+            'signature.required'    => 'La signature du membre est obligatoire.',
+            'signature.starts_with' => 'La signature du membre est illisible.',
         ]);
 
         $membre = Membre::with('tontine')->findOrFail($data['membre_id']);
-        $data['note'] = "Je soussigné {$membre->nom}, reconnait avoir ramassé en tranche. "
+        $data['recu'] = "Je soussigné {$membre->nom}, reconnait avoir ramassé en tranche. "
               . "Je m'engage à respecter les articles 13 et 14 du règlement de l'association. "
               . "Le présent document lui est délivré pour servir et valoir ce que de droit.";
+        $data['signe_le']  = now();
+        $data['remis_par'] = $request->user()->id;
 
         // Seule garde : le membre doit être actif
         if (! $membre->is_active || $membre->a_abandonne) {
@@ -141,6 +155,12 @@ public function update(Request $request, Distribution $distribution): JsonRespon
         'date_distribution' => 'sometimes|date',
         // 🔥 note volontairement ignorée (auto générée)
     ]);
+
+    if ($distribution->signe_le && $request->hasAny(['montant', 'date_distribution'])) {
+        return response()->json([
+            'message' => 'Cette distribution est signée par le membre : supprimez-la puis refaites-la.',
+        ], 422);
+    }
 
     // 🔥 On ne garde que les champs réellement envoyés
     $data = [];
@@ -167,7 +187,7 @@ public function update(Request $request, Distribution $distribution): JsonRespon
     public function show(Distribution $distribution): JsonResponse
     {
         $distribution->load(['membre' => fn($q) => $q->withTrashed()->with('tontine')]);
-        return response()->json($this->formatDistribution($distribution));
+        return response()->json($this->formatDistribution($distribution) + ['signature' => $distribution->signature]);
     }
 
     // ── DELETE /distributions/{id} ─────────────────────────────
@@ -200,6 +220,10 @@ public function update(Request $request, Distribution $distribution): JsonRespon
             'reference'         => 'DIST-#' . str_pad($m?->num_registre ?? 0, 3, '0', STR_PAD_LEFT),
             'montant'           => $d->montant,
             'note'              => $d->note,
+            'recu'              => $d->recu,
+            'signee'            => $d->signe_le !== null,
+            'signee_le'         => $d->signe_le?->timezone(config('tontine.timezone'))->format('d/m/Y H:i'),
+            'remis_par'         => $d->remisPar?->nom,
             'date_distribution' => $d->date_distribution
                 ? Carbon::parse($d->date_distribution)->format('d/m/Y')
                 : '',
