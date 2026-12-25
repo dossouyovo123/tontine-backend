@@ -76,8 +76,13 @@ class CotisationController extends Controller
             ->groupBy('membre_id')
             ->map(fn ($c) => $c->pluck('num_semaine')->all());
 
-        $liste = $membres->map(function ($m) use ($cotisations, $avances, $semaine) {
+        $liste = $membres->map(function ($m) use ($cotisations, $avances, $semaine, $annee) {
             $cot = $cotisations->get($m->id);
+            if (! $cot?->montant && $semaine < $this->versement->premiereSemaineDue($m, $annee)) {
+                // Semaine d'avant l'inscription : rien à encaisser.
+                return ['membre_id' => $m->id, 'nom' => $m->nom, 'telephone' => $m->telephone, 'statut' => 'non_du',
+                    'paye' => false, 'montant_paye' => 0, 'reste' => 0, 'cotisation_id' => null, 'avance_jusqu_a' => null];
+            }
             $avance = null;
             for ($s = $semaine + 1; in_array($s, $avances->get($m->id, []), true); $s++) {
                 $avance = $s;
@@ -347,6 +352,8 @@ private function formatSemaine(Cotisation $cotisation, int $mise): array
         $cotisations = $membre->cotisations()
             ->select(['id', 'membre_id', 'num_semaine', 'annee', 'montant', 'statut', 'date_samedi'])
             ->where('annee', $annee)
+            ->where(fn ($q) => $q->where('statut', '!=', 'impaye')
+                ->orWhere('num_semaine', '>=', $this->versement->premiereSemaineDue($membre, $annee)))
             ->orderByDesc('num_semaine')
             ->get()
             ->map(fn($c) => [

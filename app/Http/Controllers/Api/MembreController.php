@@ -7,7 +7,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Membre;
-use App\Services\{TontineCalcService, CotisationService};
+use App\Services\{TontineCalcService, CotisationService, Versement};
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
@@ -245,7 +245,8 @@ public function update(Request $request, Membre $membre): JsonResponse
             ->get()
             ->keyBy('num_semaine');
 
-        $historique = collect(range(1, $semaineCourante))
+        $debut = app(Versement::class)->premiereSemaineDue($membre, $annee);
+        $historique = collect($debut <= $semaineCourante ? range($debut, $semaineCourante) : [])
             ->map(function ($sem) use ($cotisationsDB, $annee) {
                 $cot  = $cotisationsDB->get($sem);
                 $paye = $cot?->statut === 'paye';

@@ -31,6 +31,12 @@ class Versement
         ];
     }
 
+    /** Avant le cycle 2026, l'ancienne règle s'applique : toutes les semaines sont dues. */
+    public function premiereSemaineDue(Membre $membre, int $annee): int
+    {
+        return $annee < self::PREMIER_CYCLE_LIBRE ? 1 : $this->semaineInscription($membre, $annee);
+    }
+
     /** Premier samedi dû par le membre dans l'année. */
     public function semaineInscription(Membre $membre, int $annee): int
     {

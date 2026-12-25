@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\Log;
 
 class CotisationService
 {
-    public function __construct(private TontineCalcService $calc) {}
+    public function __construct(private TontineCalcService $calc, private Versement $versement) {}
 
     /**
      * Génère en base TOUTES les semaines manquantes (1 → semaine courante).
@@ -38,13 +38,13 @@ class CotisationService
                 // On vérifie juste que le membre existe et n'est pas supprimé (SoftDelete)
                 $membres = Membre::withoutTrashed()
                     ->where('id', $membreId)
-                    ->get(['id']);
+                    ->get(['id', 'date_inscription']);
             } else {
                 // ── Tous les membres actifs ────────────────────────────
                 $membres = Membre::withoutTrashed()
                     ->where('is_active', true)
                     ->where('a_abandonne', false)
-                    ->get(['id']);
+                    ->get(['id', 'date_inscription']);
             }
 
             if ($membres->isEmpty()) {
@@ -70,8 +70,9 @@ class CotisationService
             $aInserer = [];
             $now      = now()->toDateTimeString();
 
-            foreach ($membreIds as $mid) {
-                for ($s = 1; $s <= $semaineCourante; $s++) {
+            foreach ($membres as $membre) {
+                $mid = $membre->id;
+                for ($s = $this->versement->premiereSemaineDue($membre, $annee); $s <= $semaineCourante; $s++) {
                     $key = $mid . '_' . $s;
                     if (!isset($existantes[$key])) {
                         $aInserer[] = [

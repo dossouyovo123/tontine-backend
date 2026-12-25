@@ -4,12 +4,12 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\{Membre, Cotisation, Sanction, Distribution, Complement,Benefice, Depense};
-use App\Services\TontineCalcService;
+use App\Services\{TontineCalcService, Versement};
 use Illuminate\Http\JsonResponse;
 
 class DashboardController extends Controller
 {
-    public function __construct(private TontineCalcService $calc) {}
+    public function __construct(private TontineCalcService $calc, private Versement $versement) {}
 
     public function index(): JsonResponse
     {
@@ -31,7 +31,11 @@ class DashboardController extends Controller
                                    ->count();
 
         // Membres actifs qui N'ONT PAS encore payé → jamais négatif
-        $nbRetard = max(0, $totalActifs - $nbPayes);
+        $payesIds = Cotisation::where('num_semaine', $semaine)->where('annee', $annee)
+            ->where('statut', 'paye')->pluck('membre_id')->all();
+        $nbRetard = Membre::actifs()->whereNotIn('id', $payesIds)->get()
+            ->filter(fn ($m) => $semaine >= $this->versement->premiereSemaineDue($m, $annee))
+            ->count();
 
         // Montant collecté cette semaine
 $collecte = (int) Cotisation::where('cotisations.num_semaine', $semaine)
