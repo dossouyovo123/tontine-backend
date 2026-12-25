@@ -50,6 +50,7 @@ $collecte = (int) Cotisation::where('cotisations.num_semaine', $semaine)
         return response()->json([
             'semaine_courante' => $semaine,
             'date_samedi'      => $dateSamedi,
+            'evolution'        => $this->evolution($semaine, $annee),
 
             'membres' => [
                 'total'     => (int) Membre::count(),
@@ -145,5 +146,21 @@ $collecte = (int) Cotisation::where('cotisations.num_semaine', $semaine)
                 ->filter(fn($m) => $m->semaines_cotisees >= TontineCalcService::SEUIL_ELIGIBILITE)
                 ->count(),
         ]);
+    }
+
+    /** Argent reçu sur les 8 dernières semaines (semaines partielles comprises), de la plus ancienne à la courante. */
+    private function evolution(int $semaine, int $annee): array
+    {
+        $debut = max(1, $semaine - 7);
+        $parSemaine = Cotisation::where('annee', $annee)
+            ->whereBetween('num_semaine', [$debut, $semaine])
+            ->whereIn('statut', ['paye', 'partiel'])
+            ->groupBy('num_semaine')
+            ->selectRaw('num_semaine, sum(montant) as total')
+            ->pluck('total', 'num_semaine');
+
+        return collect(range($debut, $semaine))
+            ->map(fn ($s) => ['semaine' => $s, 'montant' => (int) ($parSemaine[$s] ?? 0)])
+            ->all();
     }
 }

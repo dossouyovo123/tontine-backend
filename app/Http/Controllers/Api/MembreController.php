@@ -144,7 +144,18 @@ class MembreController extends Controller
             'eligible_moto'    => $membre->est_eligible_moto,
             'perd_argent'      => $membre->perd_argent_si_abandon,
             'semaine_courante' => $this->calc->semaineCourante(),
+            'prelevement'      => $this->prelevementDuCycle($membre),
         ]);
+    }
+
+    private function prelevementDuCycle(Membre $membre): ?array
+    {
+        $b = $membre->benefices()->where('annee', now()->year)->first();
+
+        return $b ? [
+            'montant' => (int) $b->montant_benefice,
+            'date'    => $b->date_prelevement?->format('d/m/Y'),
+        ] : null;
     }
 
     // ──────────────────────────────────────────────────────────
