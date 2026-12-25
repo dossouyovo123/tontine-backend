@@ -122,11 +122,11 @@ class PreleverMembresTest extends TestCase
         $this->assertSame(0, Benefice::count());
     }
 
-    public function test_ne_fait_rien_sur_le_cycle_2026_regle_de_fin_de_cycle(): void
+    public function test_ne_fait_rien_avant_le_cycle_2026(): void
     {
-        $this->travelTo('2026-12-27 09:00:00');
+        $this->travelTo('2025-12-28 09:00:00');
         $membre = $this->membre();
-        $this->cotiser($membre, 52, annee: 2026);
+        $this->cotiser($membre, 52, annee: 2025);
 
         $this->artisan('tontine:prelever')->assertSuccessful();
 

@@ -7,11 +7,11 @@ use App\Models\Membre;
 
 /**
  * Prélèvement d'une mise par membre et par cycle, dès la première semaine payée.
- * Le cycle 2026 garde la règle V1 (calcul manuel de fin de cycle).
+ * Les cycles avant 2026 gardent la règle V1 (calcul manuel de fin de cycle).
  */
 class Prelevement
 {
-    const PREMIER_CYCLE_AUTO = 2027;
+    const PREMIER_CYCLE_AUTO = 2026;
 
     /** Crée le prélèvement du cycle s'il manque ; renvoie celui créé, sinon null. */
     public static function apresPaiement(Membre $membre, int $annee): ?Benefice

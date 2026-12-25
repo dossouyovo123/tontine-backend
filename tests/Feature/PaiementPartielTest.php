@@ -105,12 +105,12 @@ class PaiementPartielTest extends TestCase
         $this->assertSame(100, $this->cotisation($membre, 6)->montant);
     }
 
-    public function test_avant_2027_on_ne_peut_pas_payer_plus_que_le_reste(): void
+    public function test_avant_2026_on_ne_peut_pas_payer_plus_que_le_reste(): void
     {
         Sanctum::actingAs($this->admin());
         $membre = $this->membre();
         $paye = fn (int $montant) => $this->postJson('/api/v1/cotisations/encaisser', [
-            'membre_id' => $membre->id, 'num_semaine' => 50, 'annee' => 2026, 'montant' => $montant,
+            'membre_id' => $membre->id, 'num_semaine' => 50, 'annee' => 2025, 'montant' => $montant,
         ]);
         $paye(1000)->assertCreated();
 

@@ -154,4 +154,14 @@ class VersementLibreTest extends TestCase
 
         $this->assertSame(8, $ligne['avance_jusqu_a']);
     }
+
+    public function test_les_retards_passent_d_abord_des_2026(): void
+    {
+        $this->travelTo('2026-12-26 10:00:00');
+        $membre = $this->membre('2026-12-12'); // inscrit en semaine 50
+
+        $this->postJson('/api/v1/cotisations/encaisser', [
+            'membre_id' => $membre->id, 'num_semaine' => 52, 'annee' => 2026, 'montant' => 10000,
+        ])->assertCreated()->assertJsonPath('repartition.0.num_semaine', 50);
+    }
 }

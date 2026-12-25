@@ -6,12 +6,12 @@ use App\Models\Membre;
 use Carbon\Carbon;
 
 /**
- * Ordre dans lequel un versement libre remplit les semaines (à partir du cycle 2027) :
+ * Ordre dans lequel un versement libre remplit les semaines (à partir du cycle 2026) :
  * d'abord les retards depuis l'inscription, puis la semaine choisie, puis l'avance jusqu'à la semaine 52.
  */
 class Versement
 {
-    const PREMIER_CYCLE_LIBRE = 2027;
+    const PREMIER_CYCLE_LIBRE = 2026;
     const DERNIERE_SEMAINE = 52;
 
     public function __construct(private TontineCalcService $calc) {}
