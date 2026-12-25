@@ -197,4 +197,13 @@ class VersementLibreTest extends TestCase
             ->assertJsonPath('maximum', 10000)
             ->assertJsonPath('message', 'Le maximum possible est de 10 000 F (jusqu\'à la semaine 52).');
     }
+
+    public function test_un_membre_a_jour_jusqu_a_la_semaine_52_recoit_un_message_clair(): void
+    {
+        $membre = $this->membre('2027-12-25'); // inscrit pour la semaine 52
+        $this->encaisser($membre, 10000, 52)->assertCreated();
+
+        $this->encaisser($membre, null, 51)->assertStatus(409)
+            ->assertJsonPath('message', 'Membre 1 est à jour jusqu\'à la semaine 52 : il n\'y a plus rien à encaisser.');
+    }
 }

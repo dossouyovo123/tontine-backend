@@ -150,6 +150,11 @@ public function encaisser(Request $request): JsonResponse
         $restes = collect($ordre)
             ->mapWithKeys(fn ($s) => [$s => $this->resteSemaine($lignes->get($s), $mise)])
             ->filter();
+        if ($restes->isEmpty()) {
+            abort(response()->json([
+                'message' => "{$membre->nom} est à jour jusqu'à la semaine ".Versement::DERNIERE_SEMAINE." : il n'y a plus rien à encaisser.",
+            ], 409));
+        }
         $montant = $data['montant'] ?? $restes->first();
         $maximum = $restes->sum();
 
