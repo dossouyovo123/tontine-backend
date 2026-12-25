@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Mail\OtpMail;
 use App\Models\Admin;
 use Carbon\Carbon;
+use App\Services\Audit;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
@@ -38,6 +39,8 @@ class AuthController extends Controller
 
         $admin->tokens()->delete();
         $token = $admin->createToken('tontine-admin')->plainTextToken;
+
+        Audit::log('connexion', $admin->nom, $admin, auteur: $admin);
 
         return response()->json([
             'token' => $token,

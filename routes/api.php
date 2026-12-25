@@ -9,7 +9,7 @@ use App\Http\Controllers\Api\DistributionController;
 use App\Http\Controllers\Api\ComplementController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\TontineController; // ← NOUVEAU
-use App\Http\Controllers\Api\{AdminController, BeneficeController, CaisseController, DepenseController};
+use App\Http\Controllers\Api\{AdminController, AuditController, BeneficeController, CaisseController, DepenseController};
 
 /*
 |--------------------------------------------------------------------------
@@ -68,6 +68,8 @@ Route::prefix('v1')->group(function () {
                 Route::post('admins',                   [AdminController::class, 'store']);
                 Route::post('admins/{admin}/desactiver', [AdminController::class, 'desactiver']);
                 Route::post('admins/{admin}/reactiver',  [AdminController::class, 'reactiver']);
+
+                Route::get('audit', [AuditController::class, 'index']);
 
                 Route::get('dashboard',         [DashboardController::class, 'index']);
                 Route::get('stats/cotisations', [DashboardController::class, 'statsCotisations']);

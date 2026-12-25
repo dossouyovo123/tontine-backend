@@ -7,7 +7,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\{Cotisation, Membre};
-use App\Services\{TontineCalcService, CotisationService};
+use App\Services\{Audit, TontineCalcService, CotisationService};
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Http\JsonResponse;
@@ -173,6 +173,13 @@ public function encaisser(Request $request): JsonResponse
     $cotisation = $resultat;
     $membre->refresh();
 
+    $verse = $cotisation->versements()->latest('id')->value('montant');
+    Audit::log('encaissement',
+        "{$membre->nom} · semaine {$cotisation->num_semaine}".($cotisation->statut === 'partiel'
+            ? ' · partiel '.Audit::montantFr($cotisation->montant).' / '.Audit::montantFr($mise).' F'
+            : ''),
+        $cotisation, $verse);
+
     return response()->json([
         'id'              => $cotisation->id,
         'num_semaine'     => $cotisation->num_semaine,
@@ -223,6 +230,9 @@ public function encaisser(Request $request): JsonResponse
             'motif_annulation' => $request->input('motif'),
         ]);
         $membre = $cotisation->membre->fresh();
+
+        Audit::log('annulation', "{$membre->nom} · semaine {$cotisation->num_semaine}", $cotisation,
+            $dernier?->montant, array_filter(['motif' => $request->input('motif')]));
 
         return response()->json([
             'message'     => $restant === 0 ? 'Cotisation remise en impayé' : 'Dernier versement annulé',
