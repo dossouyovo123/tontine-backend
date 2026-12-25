@@ -47,7 +47,7 @@ class PaiementPartielTest extends TestCase
             'nom'              => "Membre {$this->seq}",
             'telephone'        => '97000000',
             'profession'       => 'Commerçant',
-            'date_inscription' => '2027-01-02',
+            'date_inscription' => '2027-01-30',
             'tontine_id'       => $tontine->id,
         ]);
     }
@@ -93,15 +93,29 @@ class PaiementPartielTest extends TestCase
         $this->assertSame(2, $this->cotisation($membre)->versements()->count());
     }
 
-    public function test_on_ne_peut_pas_payer_plus_que_le_reste(): void
+    public function test_ce_qui_depasse_le_reste_part_sur_la_semaine_suivante(): void
     {
         Sanctum::actingAs($this->admin());
         $membre = $this->membre();
         $this->encaisser($membre, 1000);
 
-        $this->encaisser($membre, 800)->assertStatus(422)
+        $this->encaisser($membre, 800)->assertCreated();
+
+        $this->assertSame('paye', $this->cotisation($membre)->statut);
+        $this->assertSame(100, $this->cotisation($membre, 6)->montant);
+    }
+
+    public function test_avant_2027_on_ne_peut_pas_payer_plus_que_le_reste(): void
+    {
+        Sanctum::actingAs($this->admin());
+        $membre = $this->membre();
+        $paye = fn (int $montant) => $this->postJson('/api/v1/cotisations/encaisser', [
+            'membre_id' => $membre->id, 'num_semaine' => 50, 'annee' => 2026, 'montant' => $montant,
+        ]);
+        $paye(1000)->assertCreated();
+
+        $paye(800)->assertStatus(422)
             ->assertJsonPath('message', 'Le reste à payer pour cette semaine est de 700 F.');
-        $this->assertSame(1000, $this->cotisation($membre)->montant);
     }
 
     public function test_une_semaine_complete_reste_refusee_en_doublon(): void

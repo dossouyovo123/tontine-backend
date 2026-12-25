@@ -48,7 +48,7 @@ class JournalAuditTest extends TestCase
             'nom'              => $nom,
             'telephone'        => '97000000',
             'profession'       => 'Commerçant',
-            'date_inscription' => '2027-01-02',
+            'date_inscription' => '2027-01-30',
             'tontine_id'       => $tontine->id,
         ]);
     }

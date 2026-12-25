@@ -6,8 +6,9 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Models\{Cotisation, Membre};
-use App\Services\{Audit, TontineCalcService, CotisationService, Prelevement};
+use App\Models\{Cotisation, CotisationVersement, Membre};
+use App\Services\{Audit, TontineCalcService, CotisationService, Prelevement, Versement};
+use Illuminate\Support\Str;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Http\JsonResponse;
@@ -16,7 +17,8 @@ class CotisationController extends Controller
 {
     public function __construct(
         private TontineCalcService $calc,
-        private CotisationService  $cotisationService
+        private CotisationService  $cotisationService,
+        private Versement          $versement,
     ) {}
 
     // ──────────────────────────────────────────────────────────
@@ -66,8 +68,20 @@ class CotisationController extends Controller
             ->get()
             ->keyBy('membre_id');
 
-        $liste = $membres->map(function ($m) use ($cotisations) {
+        // Semaines déjà payées d'avance après la semaine affichée, par membre.
+        $avances = Cotisation::where('annee', $annee)
+            ->where('num_semaine', '>', $semaine)
+            ->where('statut', 'paye')
+            ->get(['membre_id', 'num_semaine'])
+            ->groupBy('membre_id')
+            ->map(fn ($c) => $c->pluck('num_semaine')->all());
+
+        $liste = $membres->map(function ($m) use ($cotisations, $avances, $semaine) {
             $cot = $cotisations->get($m->id);
+            $avance = null;
+            for ($s = $semaine + 1; in_array($s, $avances->get($m->id, []), true); $s++) {
+                $avance = $s;
+            }
 
             return [
                 'membre_id'     => $m->id,
@@ -83,6 +97,7 @@ class CotisationController extends Controller
                 'encaisse_a'    => $cot?->statut === 'paye' && $cot->encaisse_le
                     ? $cot->encaisse_le->timezone(config('tontine.timezone'))->format('H:i')
                     : null,
+                'avance_jusqu_a' => $avance,
             ];
         });
 
@@ -112,86 +127,90 @@ public function encaisser(Request $request): JsonResponse
         'montant'     => 'sometimes|integer|min:1',
     ]);
 
-    $annee      = (int) ($data['annee'] ?? now()->year);
-    $dateSamedi = $this->calc->dateSamedi($data['num_semaine'], $annee)->toDateString();
+    $annee   = (int) ($data['annee'] ?? now()->year);
+    $semaine = (int) $data['num_semaine'];
+    $membre  = Membre::with('tontine')->findOrFail($data['membre_id']);
+    $mise    = $membre->montant_cotisation;
+    $admin   = $request->user();
+    $ordre   = $this->versement->ordre($membre, $annee, $semaine);
 
-    $membre = Membre::with('tontine')->findOrFail($data['membre_id']);
-    $mise   = $membre->montant_cotisation;
-    $admin  = $request->user();
-
-    // Verrou sur la ligne : deux admins qui encaissent le même membre au même instant ne font pas de doublon.
-    $resultat = DB::transaction(function () use ($data, $annee, $dateSamedi, $mise, $admin) {
-        $cotisation = Cotisation::with('encaissePar')
-            ->where('membre_id', $data['membre_id'])
-            ->where('num_semaine', $data['num_semaine'])
+    // Verrou sur les lignes du membre : deux admins qui encaissent le même membre au même instant ne font pas de doublon.
+    $morceaux = DB::transaction(function () use ($data, $membre, $annee, $semaine, $mise, $admin, $ordre) {
+        $lignes = Cotisation::with('encaissePar')
+            ->where('membre_id', $membre->id)
             ->where('annee', $annee)
             ->lockForUpdate()
-            ->first();
+            ->get()
+            ->keyBy('num_semaine');
 
-        if ($cotisation?->statut === 'paye') {
-            return response()->json(['message' => $this->messageDejaEncaisse($cotisation)], 409);
+        if ($lignes->get($semaine)?->statut === 'paye') {
+            abort(response()->json(['message' => $this->messageDejaEncaisse($lignes->get($semaine))], 409));
         }
 
-        $dejaVerse = $cotisation?->statut === 'partiel' ? $cotisation->montant : 0;
-        $reste     = $mise - $dejaVerse;
-        $montant   = $data['montant'] ?? $reste;
+        $restes = collect($ordre)
+            ->mapWithKeys(fn ($s) => [$s => $this->resteSemaine($lignes->get($s), $mise)])
+            ->filter();
+        $montant = $data['montant'] ?? $restes->first();
+        $maximum = $restes->sum();
 
-        if ($montant > $reste) {
-            return response()->json([
-                'message' => 'Le reste à payer pour cette semaine est de '.number_format($reste, 0, ',', ' ').' F.',
-                'reste'   => $reste,
-            ], 422);
+        if ($montant > $maximum) {
+            abort(response()->json(count($ordre) === 1 ? [
+                'message' => 'Le reste à payer pour cette semaine est de '.Audit::montantFr($maximum).' F.',
+                'reste'   => $maximum,
+            ] : [
+                'message' => 'Le maximum possible est de '.Audit::montantFr($maximum).' F (jusqu\'à la semaine 52).',
+                'maximum' => $maximum,
+            ], 422));
         }
 
-        $cotisation ??= new Cotisation([
-            'membre_id'   => $data['membre_id'],
-            'num_semaine' => $data['num_semaine'],
-            'annee'       => $annee,
-        ]);
-        $total = $dejaVerse + $montant;
-        $cotisation->fill([
-            'date_samedi'  => $dateSamedi,
-            'montant'      => $total,
-            'statut'       => $total >= $mise ? 'paye' : 'partiel',
-            'encaisse_par' => $admin->id,
-            'encaisse_le'  => now(),
-        ])->save();
+        $lot      = (string) Str::uuid();
+        $morceaux = [];
+        foreach ($restes as $s => $reste) {
+            if ($montant <= 0) {
+                break;
+            }
+            $verse = min($reste, $montant);
+            $montant -= $verse;
 
-        $cotisation->versements()->create([
-            'montant'      => $montant,
-            'encaisse_par' => $admin->id,
-            'encaisse_le'  => now(),
-        ]);
+            $cotisation = $lignes->get($s) ?? new Cotisation([
+                'membre_id' => $membre->id, 'num_semaine' => $s, 'annee' => $annee,
+            ]);
+            $total = ($cotisation->statut === 'partiel' ? $cotisation->montant : 0) + $verse;
+            $cotisation->fill([
+                'date_samedi'  => $this->calc->dateSamedi($s, $annee)->toDateString(),
+                'montant'      => $total,
+                'statut'       => $total >= $mise ? 'paye' : 'partiel',
+                'encaisse_par' => $admin->id,
+                'encaisse_le'  => now(),
+            ])->save();
+            $cotisation->versements()->create([
+                'lot' => $lot, 'montant' => $verse, 'encaisse_par' => $admin->id, 'encaisse_le' => now(),
+            ]);
 
-        return $cotisation;
+            $morceaux[] = ['cotisation' => $cotisation, 'verse' => $verse];
+        }
+
+        return $morceaux;
     });
 
-    if ($resultat instanceof JsonResponse) {
-        return $resultat;
-    }
-
-    $cotisation = $resultat;
     $membre->refresh();
-
-    $verse = $cotisation->versements()->latest('id')->value('montant');
+    $total = array_sum(array_column($morceaux, 'verse'));
+    $semaines = array_map(fn ($m) => $m['cotisation']->num_semaine, $morceaux);
     Audit::log('encaissement',
-        "{$membre->nom} · semaine {$cotisation->num_semaine}".($cotisation->statut === 'partiel'
-            ? ' · partiel '.Audit::montantFr($cotisation->montant).' / '.Audit::montantFr($mise).' F'
-            : ''),
-        $cotisation, $verse);
+        count($morceaux) === 1
+            ? "{$membre->nom} · semaine {$semaines[0]}".($morceaux[0]['cotisation']->statut === 'partiel'
+                ? ' · partiel '.Audit::montantFr($morceaux[0]['cotisation']->montant).' / '.Audit::montantFr($mise).' F'
+                : '')
+            : "{$membre->nom} · semaines ".min($semaines).' à '.max($semaines),
+        $morceaux[0]['cotisation'], $total);
 
     $prelevement = Prelevement::apresPaiement($membre, $annee);
+    $principal = collect($morceaux)->first(fn ($m) => $m['cotisation']->num_semaine === $semaine) ?? $morceaux[0];
 
-    return response()->json([
-        'id'              => $cotisation->id,
-        'num_semaine'     => $cotisation->num_semaine,
-        'annee'           => $cotisation->annee,
-        'date_samedi'     => $cotisation->date_samedi->format('d/m/Y'),
-        'montant'         => $cotisation->montant,
-        'reste'           => max(0, $mise - $cotisation->montant),
-        'statut'          => $cotisation->statut,
-        'paye'            => $cotisation->statut === 'paye',
-        'membre'          => [
+    return response()->json(array_merge($this->formatSemaine($principal['cotisation'], $mise), [
+        'verse'       => $total,
+        'repartition' => array_map(fn ($m) => $this->formatSemaine($m['cotisation'], $mise) + ['verse' => $m['verse']], $morceaux),
+        'membre'      => [
             'id'                 => $membre->id,
             'nom'                => $membre->nom,
             'semaines_cotisees'  => $membre->semaines_cotisees,
@@ -199,8 +218,31 @@ public function encaisser(Request $request): JsonResponse
             'est_eligible_moto'  => $membre->est_eligible_moto,
             'montant_cotisation' => $mise,
         ],
-        'prelevement'     => $prelevement ? ['montant' => $prelevement->montant_benefice] : null,
-    ], 201);
+        'prelevement' => $prelevement ? ['montant' => $prelevement->montant_benefice] : null,
+    ]), 201);
+}
+
+private function resteSemaine(?Cotisation $cotisation, int $mise): int
+{
+    return match ($cotisation?->statut) {
+        'paye'    => 0,
+        'partiel' => max(0, $mise - $cotisation->montant),
+        default   => $mise,
+    };
+}
+
+private function formatSemaine(Cotisation $cotisation, int $mise): array
+{
+    return [
+        'id'          => $cotisation->id,
+        'num_semaine' => $cotisation->num_semaine,
+        'annee'       => $cotisation->annee,
+        'date_samedi' => $cotisation->date_samedi?->format('d/m/Y'),
+        'montant'     => $cotisation->montant,
+        'reste'       => max(0, $mise - $cotisation->montant),
+        'statut'      => $cotisation->statut,
+        'paye'        => $cotisation->statut === 'paye',
+    ];
 }
     // ──────────────────────────────────────────────────────────
     // PUT /cotisations/{cotisation}/annuler
@@ -219,40 +261,66 @@ public function encaisser(Request $request): JsonResponse
             ], 403);
         }
 
-        // On annule le dernier versement seulement : annuler un complément ramène la semaine en partiel.
+        // On annule le dernier versement de la semaine, avec toutes les semaines qu'il a couvertes.
         $dernier = $cotisation->versements()->actifs()->latest('encaisse_le')->latest('id')->first();
-        $dernier?->update(['annule_le' => now()]);
-        $restant = $dernier ? max(0, $cotisation->montant - $dernier->montant) : 0;
         $mise    = $cotisation->membre->montant_cotisation;
 
-        $cotisation->update([
-            'montant'          => $restant,
-            'statut'           => $restant === 0 ? 'impaye' : ($restant >= $mise ? 'paye' : 'partiel'),
-            'annule_par'       => $admin->id,
-            'annule_le'        => now(),
-            'motif_annulation' => $request->input('motif'),
-        ]);
+        if ($dernier) {
+            $plusRecent = CotisationVersement::actifs()
+                ->whereHas('cotisation', fn ($q) => $q->where('membre_id', $cotisation->membre_id))
+                ->latest('encaisse_le')->latest('id')
+                ->first();
+            if ($dernier->lot ? $plusRecent->lot !== $dernier->lot : $plusRecent->id !== $dernier->id) {
+                return response()->json([
+                    'message' => 'Annulez d\'abord le versement le plus récent (semaine '.$plusRecent->cotisation->num_semaine.').',
+                ], 409);
+            }
+        }
+
+        $morceaux = $dernier?->lot
+            ? CotisationVersement::actifs()->with('cotisation')->where('lot', $dernier->lot)->get()
+            : collect($dernier ? [$dernier->setRelation('cotisation', $cotisation)] : []);
+
+        $touchees = DB::transaction(function () use ($morceaux, $cotisation, $mise, $admin, $request) {
+            $touchees = collect([$cotisation->id => $cotisation]);
+            foreach ($morceaux as $morceau) {
+                $morceau->update(['annule_le' => now()]);
+                $touchees->put($morceau->cotisation_id, $morceau->cotisation_id === $cotisation->id
+                    ? $cotisation : $morceau->cotisation);
+            }
+            foreach ($touchees as $ligne) {
+                $restant = (int) $ligne->versements()->actifs()->sum('montant');
+                $ligne->update([
+                    'montant'          => $restant,
+                    'statut'           => $restant === 0 ? 'impaye' : ($restant >= $mise ? 'paye' : 'partiel'),
+                    'annule_par'       => $admin->id,
+                    'annule_le'        => now(),
+                    'motif_annulation' => $request->input('motif'),
+                ]);
+            }
+
+            return $touchees->values();
+        });
+
         $membre = $cotisation->membre->fresh();
         Prelevement::apresAnnulation($membre, $cotisation->annee);
 
-        Audit::log('annulation', "{$membre->nom} · semaine {$cotisation->num_semaine}", $cotisation,
-            $dernier?->montant, array_filter(['motif' => $request->input('motif')]));
+        $semaines = $touchees->pluck('num_semaine');
+        Audit::log('annulation',
+            $semaines->count() === 1
+                ? "{$membre->nom} · semaine {$cotisation->num_semaine}"
+                : "{$membre->nom} · semaines {$semaines->min()} à {$semaines->max()}",
+            $cotisation, (int) $morceaux->sum('montant'), array_filter(['motif' => $request->input('motif')]));
 
-        return response()->json([
-            'message'     => $restant === 0 ? 'Cotisation remise en impayé' : 'Dernier versement annulé',
-            'id'          => $cotisation->id,
-            'num_semaine' => $cotisation->num_semaine,
-            'annee'       => $cotisation->annee,
-            'montant'     => $cotisation->montant,
-            'reste'       => max(0, $mise - $cotisation->montant),
-            'statut'      => $cotisation->statut,
-            'paye'        => $cotisation->statut === 'paye',
+        return response()->json(array_merge($this->formatSemaine($cotisation, $mise), [
+            'message'     => $cotisation->statut === 'impaye' ? 'Cotisation remise en impayé' : 'Dernier versement annulé',
+            'repartition' => $touchees->map(fn ($c) => $this->formatSemaine($c, $mise))->all(),
             'membre'      => [
                 'id'                => $membre->id,
                 'semaines_cotisees' => $membre->semaines_cotisees,
                 'total_cotise_cfa'  => $membre->total_cotise_cfa,
             ],
-        ]);
+        ]));
     }
 
     // ──────────────────────────────────────────────────────────

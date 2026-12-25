@@ -1,0 +1,48 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Membre;
+use Carbon\Carbon;
+
+/**
+ * Ordre dans lequel un versement libre remplit les semaines (à partir du cycle 2027) :
+ * d'abord les retards depuis l'inscription, puis la semaine choisie, puis l'avance jusqu'à la semaine 52.
+ */
+class Versement
+{
+    const PREMIER_CYCLE_LIBRE = 2027;
+    const DERNIERE_SEMAINE = 52;
+
+    public function __construct(private TontineCalcService $calc) {}
+
+    /** @return int[] */
+    public function ordre(Membre $membre, int $annee, int $semaine): array
+    {
+        if ($annee < self::PREMIER_CYCLE_LIBRE) {
+            return [$semaine];
+        }
+
+        $debut = $this->semaineInscription($membre, $annee);
+
+        return [
+            ...($debut < $semaine ? range($debut, $semaine - 1) : []),
+            ...range($semaine, self::DERNIERE_SEMAINE),
+        ];
+    }
+
+    /** Premier samedi dû par le membre dans l'année. */
+    public function semaineInscription(Membre $membre, int $annee): int
+    {
+        $premier = $this->calc->premierSamediJanvier($annee)->startOfDay();
+        $inscription = $membre->date_inscription ? Carbon::parse($membre->date_inscription)->startOfDay() : null;
+
+        if (! $inscription || $inscription->lte($premier)) {
+            return 1;
+        }
+
+        $jours = (int) $premier->diffInDays($inscription);
+
+        return min(self::DERNIERE_SEMAINE, intdiv($jours + 6, 7) + 1);
+    }
+}

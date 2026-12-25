@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class CotisationVersement extends Model
 {
-    protected $fillable = ['cotisation_id', 'montant', 'encaisse_par', 'encaisse_le', 'annule_le'];
+    protected $fillable = ['cotisation_id', 'lot', 'montant', 'encaisse_par', 'encaisse_le', 'annule_le'];
 
     protected $casts = [
         'montant'     => 'integer',

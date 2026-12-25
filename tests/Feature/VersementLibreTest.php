@@ -1,0 +1,157 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Admin;
+use App\Models\Cotisation;
+use App\Models\Membre;
+use App\Models\Tontine;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Laravel\Sanctum\Sanctum;
+use Tests\TestCase;
+
+class VersementLibreTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private int $seq = 0;
+
+    protected function setUp(): void
+    {
+        // 2027-02-06 est le samedi de la semaine 6.
+        parent::setUp();
+        $this->travelTo('2027-02-06 10:00:00');
+        $admin = Admin::create([
+            'nom' => 'Principal', 'telephone' => '97000000',
+            'email' => 'principal@example.test', 'password' => 'secret123',
+        ]);
+        $admin->forceFill(['role' => 'principal'])->save();
+        Sanctum::actingAs($admin);
+    }
+
+    private function membre(string $inscription = '2027-02-06', int $mise = 10000): Membre
+    {
+        $tontine = Tontine::firstOrCreate(['montant' => $mise], ['nom' => "Tontine $mise F", 'categorie' => 'grands']);
+
+        return Membre::create([
+            'num_registre' => ++$this->seq, 'nom' => "Membre {$this->seq}", 'telephone' => '97000000',
+            'profession' => 'Commerçant', 'date_inscription' => $inscription, 'tontine_id' => $tontine->id,
+        ]);
+    }
+
+    private function encaisser(Membre $membre, ?int $montant, int $semaine = 6)
+    {
+        return $this->postJson('/api/v1/cotisations/encaisser', array_filter([
+            'membre_id' => $membre->id, 'num_semaine' => $semaine, 'annee' => 2027, 'montant' => $montant,
+        ]));
+    }
+
+    private function semaine(Membre $membre, int $s): ?Cotisation
+    {
+        return Cotisation::where('membre_id', $membre->id)->where('annee', 2027)->where('num_semaine', $s)->first();
+    }
+
+    public function test_un_versement_superieur_a_la_mise_paie_d_avance(): void
+    {
+        $membre = $this->membre();
+
+        $this->encaisser($membre, 15000)->assertCreated()
+            ->assertJsonPath('statut', 'paye')
+            ->assertJsonPath('repartition.0.num_semaine', 6)
+            ->assertJsonPath('repartition.0.statut', 'paye')
+            ->assertJsonPath('repartition.1.num_semaine', 7)
+            ->assertJsonPath('repartition.1.statut', 'partiel')
+            ->assertJsonPath('repartition.1.montant', 5000)
+            ->assertJsonPath('membre.total_cotise_cfa', 15000);
+
+        $this->assertSame('paye', $this->semaine($membre, 6)->statut);
+        $this->assertSame(5000, $this->semaine($membre, 7)->montant);
+    }
+
+    public function test_plusieurs_semaines_d_avance_comptent_comme_payees(): void
+    {
+        $membre = $this->membre();
+
+        $this->encaisser($membre, 30000)->assertCreated();
+
+        foreach ([6, 7, 8] as $s) {
+            $this->assertSame('paye', $this->semaine($membre, $s)->statut);
+        }
+        $this->assertNull($this->semaine($membre, 9));
+    }
+
+    public function test_les_retards_sont_payes_en_premier(): void
+    {
+        $membre = $this->membre('2027-01-23'); // inscrit en semaine 4
+
+        $this->encaisser($membre, 15000)->assertCreated()
+            ->assertJsonPath('repartition.0.num_semaine', 4)
+            ->assertJsonPath('repartition.0.statut', 'paye')
+            ->assertJsonPath('repartition.1.num_semaine', 5)
+            ->assertJsonPath('repartition.1.statut', 'partiel');
+
+        $this->assertNull($this->semaine($membre, 6));
+    }
+
+    public function test_les_semaines_avant_l_inscription_ne_sont_pas_des_retards(): void
+    {
+        $membre = $this->membre('2027-02-06');
+
+        $this->encaisser($membre, null)->assertCreated()->assertJsonPath('num_semaine', 6);
+
+        $this->assertNull($this->semaine($membre, 1));
+    }
+
+    public function test_on_ne_peut_pas_payer_au_dela_de_la_semaine_52(): void
+    {
+        $membre = $this->membre();
+
+        $this->encaisser($membre, 47 * 10000 + 1)->assertStatus(422)
+            ->assertJsonPath('maximum', 470000);
+
+        $this->assertSame(0, Cotisation::where('statut', '!=', 'impaye')->count());
+    }
+
+    public function test_annuler_un_versement_annule_toutes_ses_semaines(): void
+    {
+        $membre = $this->membre();
+        $id = $this->encaisser($membre, 15000)->json('id');
+
+        $this->putJson("/api/v1/cotisations/$id/annuler", ['motif' => 'Mauvais montant'])->assertOk()
+            ->assertJsonPath('statut', 'impaye')
+            ->assertJsonPath('membre.total_cotise_cfa', 0);
+
+        $this->assertSame('impaye', $this->semaine($membre, 6)->statut);
+        $this->assertSame('impaye', $this->semaine($membre, 7)->statut);
+    }
+
+    public function test_on_annule_d_abord_le_versement_le_plus_recent(): void
+    {
+        $membre = $this->membre();
+        $premier = $this->encaisser($membre, 10000)->json('id');
+        $this->encaisser($membre, 10000, 7)->assertCreated();
+
+        $this->putJson("/api/v1/cotisations/$premier/annuler", ['motif' => 'Doublon'])->assertStatus(409);
+
+        $this->assertSame('paye', $this->semaine($membre, 6)->statut);
+    }
+
+    public function test_la_caisse_compte_le_versement_entier(): void
+    {
+        $membre = $this->membre();
+        $this->encaisser($membre, 25000)->assertCreated();
+
+        $this->assertSame(25000, $this->getJson('/api/v1/caisse?date=2027-02-06')->json('total'));
+    }
+
+    public function test_la_liste_de_la_semaine_indique_l_avance(): void
+    {
+        $membre = $this->membre();
+        $this->encaisser($membre, 30000)->assertCreated();
+
+        $ligne = collect($this->getJson('/api/v1/cotisations/semaine/6?annee=2027')->assertOk()->json('membres'))
+            ->firstWhere('membre_id', $membre->id);
+
+        $this->assertSame(8, $ligne['avance_jusqu_a']);
+    }
+}
