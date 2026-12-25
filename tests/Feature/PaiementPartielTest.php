@@ -203,4 +203,20 @@ class PaiementPartielTest extends TestCase
         $this->assertSame(1000, $ligne['montant_paye']);
         $this->assertSame(700, $ligne['reste']);
     }
+
+    public function test_annuler_le_complement_revient_a_la_semaine_partielle(): void
+    {
+        Sanctum::actingAs($this->admin());
+        $membre = $this->membre();
+        $this->encaisser($membre, 1000);
+        $this->encaisser($membre);
+
+        $this->putJson('/api/v1/cotisations/'.$this->cotisation($membre)->id.'/annuler')
+            ->assertOk()
+            ->assertJson(['statut' => 'partiel', 'montant' => 1000, 'reste' => 700, 'paye' => false]);
+
+        $this->assertSame(1000, $membre->fresh()->total_cotise_cfa);
+        Sanctum::actingAs($this->admin('principal'));
+        $this->assertSame(1000, $this->getJson('/api/v1/caisse?date=2027-02-06')->json('total'));
+    }
 }

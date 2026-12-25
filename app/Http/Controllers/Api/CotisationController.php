@@ -209,21 +209,35 @@ public function encaisser(Request $request): JsonResponse
             ], 403);
         }
 
-        $cotisation->versements()->actifs()->update(['annule_le' => now()]);
-        $cotisation->marquerImpaye(); // via le helper du modèle
+        // On annule le dernier versement seulement : annuler un complément ramène la semaine en partiel.
+        $dernier = $cotisation->versements()->actifs()->latest('encaisse_le')->latest('id')->first();
+        $dernier?->update(['annule_le' => now()]);
+        $restant = $dernier ? max(0, $cotisation->montant - $dernier->montant) : 0;
+        $mise    = $cotisation->membre->montant_cotisation;
+
         $cotisation->update([
+            'montant'          => $restant,
+            'statut'           => $restant === 0 ? 'impaye' : ($restant >= $mise ? 'paye' : 'partiel'),
             'annule_par'       => $admin->id,
             'annule_le'        => now(),
             'motif_annulation' => $request->input('motif'),
         ]);
+        $membre = $cotisation->membre->fresh();
 
         return response()->json([
-            'message'     => 'Cotisation remise en impayé',
+            'message'     => $restant === 0 ? 'Cotisation remise en impayé' : 'Dernier versement annulé',
             'id'          => $cotisation->id,
             'num_semaine' => $cotisation->num_semaine,
             'annee'       => $cotisation->annee,
-            'statut'      => 'impaye',
-            'paye'        => false,
+            'montant'     => $cotisation->montant,
+            'reste'       => max(0, $mise - $cotisation->montant),
+            'statut'      => $cotisation->statut,
+            'paye'        => $cotisation->statut === 'paye',
+            'membre'      => [
+                'id'                => $membre->id,
+                'semaines_cotisees' => $membre->semaines_cotisees,
+                'total_cotise_cfa'  => $membre->total_cotise_cfa,
+            ],
         ]);
     }
 
@@ -274,13 +288,12 @@ public function encaisser(Request $request): JsonResponse
     {
         $tz = config('tontine.timezone');
 
-        $versements = $cotisation->versements()->actifs()->get();
+        $dernier = $cotisation->versements()->actifs()->latest('encaisse_le')->latest('id')->first();
 
-        // Tous les versements de la semaine doivent être les siens, et du jour même.
+        // Seul le dernier versement est annulé : il doit être le sien, et du jour même.
         return in_array($cotisation->statut, ['paye', 'partiel'], true)
-            && $versements->isNotEmpty()
-            && $versements->every(fn ($v) => $v->encaisse_par === $adminId
-                && $v->encaisse_le->timezone($tz)->isSameDay(now($tz)));
+            && $dernier?->encaisse_par === $adminId
+            && $dernier->encaisse_le->timezone($tz)->isSameDay(now($tz));
     }
 
     private function messageDejaEncaisse(Cotisation $cotisation): string
