@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Admin;
+use App\Models\Benefice;
 use App\Models\Cotisation;
 use App\Models\Membre;
 use App\Models\Sanction;
@@ -218,5 +219,17 @@ class PaiementPartielTest extends TestCase
         $this->assertSame(1000, $membre->fresh()->total_cotise_cfa);
         Sanctum::actingAs($this->admin('principal'));
         $this->assertSame(1000, $this->getJson('/api/v1/caisse?date=2027-02-06')->json('total'));
+    }
+
+    public function test_le_prelevement_attend_que_la_premiere_semaine_soit_complete(): void
+    {
+        Sanctum::actingAs($this->admin('principal'));
+        $membre = $this->membre(1700);
+
+        $this->encaisser($membre, 1000)->assertCreated()->assertJsonPath('prelevement', null);
+        $this->assertSame(0, Benefice::count());
+
+        $this->encaisser($membre, 700)->assertCreated()->assertJsonPath('prelevement.montant', 1700);
+        $this->assertSame(1, Benefice::count());
     }
 }
