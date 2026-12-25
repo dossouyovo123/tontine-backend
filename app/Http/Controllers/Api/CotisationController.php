@@ -154,7 +154,7 @@ public function encaisser(Request $request): JsonResponse
         $maximum = $restes->sum();
 
         if ($montant > $maximum) {
-            abort(response()->json(count($ordre) === 1 ? [
+            abort(response()->json($annee < Versement::PREMIER_CYCLE_LIBRE ? [
                 'message' => 'Le reste à payer pour cette semaine est de '.Audit::montantFr($maximum).' F.',
                 'reste'   => $maximum,
             ] : [

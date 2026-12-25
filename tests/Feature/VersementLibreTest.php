@@ -178,4 +178,23 @@ class VersementLibreTest extends TestCase
             ->firstWhere('membre_id', $membre->id);
         $this->assertSame(30, $ligne['avance_jusqu_a']);
     }
+
+    public function test_une_semaine_avant_l_inscription_n_est_jamais_payee_meme_si_elle_est_choisie(): void
+    {
+        $membre = $this->membre('2027-02-11'); // inscrit après le samedi de la semaine 6 : doit à partir de la semaine 7
+
+        $this->encaisser($membre, 500000, 6)->assertStatus(422)->assertJsonPath('maximum', 46 * 10000);
+
+        $this->encaisser($membre, 10000, 6)->assertCreated()->assertJsonPath('repartition.0.num_semaine', 7);
+        $this->assertNull($this->semaine($membre, 6));
+    }
+
+    public function test_en_derniere_semaine_le_message_donne_le_maximum(): void
+    {
+        $membre = $this->membre('2027-12-25'); // inscrit pour la semaine 52
+
+        $this->encaisser($membre, 20000, 52)->assertStatus(422)
+            ->assertJsonPath('maximum', 10000)
+            ->assertJsonPath('message', 'Le maximum possible est de 10 000 F (jusqu\'à la semaine 52).');
+    }
 }

@@ -27,7 +27,7 @@ class Versement
 
         return [
             ...($debut < $semaine ? range($debut, $semaine - 1) : []),
-            ...range($semaine, self::DERNIERE_SEMAINE),
+            ...range(max($semaine, $debut), self::DERNIERE_SEMAINE),
         ];
     }
 
