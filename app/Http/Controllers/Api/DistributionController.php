@@ -116,11 +116,14 @@ public function soldes(): JsonResponse
             'note'              => 'nullable|string|max:500',
             // Signature du membre dessinée sur le téléphone (PNG en base64, ~300 Ko au plus).
             'signature'         => $this->regleSignature('La signature du membre est illisible.'),
-            // Le témoin répond de la remise en cas de décès ou de litige.
+            // Deux témoins (règlement, art. 9) répondent de la remise en cas de décès ou de litige.
             'membre_npi'        => 'required|digits:10',
             'temoin_nom'        => 'required|string|max:255',
             'temoin_npi'        => 'required|digits:10|different:membre_npi',
             'temoin_signature'  => $this->regleSignature('La signature du témoin est illisible.'),
+            'temoin2_nom'       => 'required|string|max:255',
+            'temoin2_npi'       => 'required|digits:10|different:membre_npi|different:temoin_npi',
+            'temoin2_signature' => $this->regleSignature('La signature du second témoin est illisible.'),
         ], [
             'signature.required'        => 'La signature du membre est obligatoire.',
             'signature.starts_with'     => 'La signature du membre est illisible.',
@@ -132,6 +135,12 @@ public function soldes(): JsonResponse
             'temoin_npi.different'      => 'Le témoin doit être une autre personne que le membre.',
             'temoin_signature.required' => 'La signature du témoin est obligatoire.',
             'temoin_signature.starts_with' => 'La signature du témoin est illisible.',
+            'temoin2_nom.required'       => 'Le nom du second témoin est obligatoire.',
+            'temoin2_npi.required'       => 'Le NPI du second témoin est obligatoire.',
+            'temoin2_npi.digits'         => 'Le NPI du second témoin compte 10 chiffres.',
+            'temoin2_npi.different'      => 'Les deux témoins doivent être des personnes différentes.',
+            'temoin2_signature.required' => 'La signature du second témoin est obligatoire.',
+            'temoin2_signature.starts_with' => 'La signature du second témoin est illisible.',
         ]);
 
         $membre = Membre::with('tontine')->findOrFail($data['membre_id']);
@@ -207,7 +216,7 @@ public function update(Request $request, Distribution $distribution): JsonRespon
     public function show(Distribution $distribution): JsonResponse
     {
         $distribution->load(['membre' => fn($q) => $q->withTrashed()->with('tontine')]);
-        return response()->json($this->formatDistribution($distribution) + ['signature' => $distribution->signature, 'temoin_signature' => $distribution->temoin_signature]);
+        return response()->json($this->formatDistribution($distribution) + ['signature' => $distribution->signature, 'temoin_signature' => $distribution->temoin_signature, 'temoin2_signature' => $distribution->temoin2_signature]);
     }
 
     // ── DELETE /distributions/{id} ─────────────────────────────
@@ -246,6 +255,7 @@ public function update(Request $request, Distribution $distribution): JsonRespon
             'remis_par'         => $d->remisPar?->nom,
             'membre_npi'        => $d->membre_npi,
             'temoin'            => $d->temoin_nom ? ['nom' => $d->temoin_nom, 'npi' => $d->temoin_npi] : null,
+            'temoin2'           => $d->temoin2_nom ? ['nom' => $d->temoin2_nom, 'npi' => $d->temoin2_npi] : null,
             'date_distribution' => $d->date_distribution
                 ? Carbon::parse($d->date_distribution)->format('d/m/Y')
                 : '',
