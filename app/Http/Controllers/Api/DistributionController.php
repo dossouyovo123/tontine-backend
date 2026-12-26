@@ -57,7 +57,8 @@ public function soldes(): JsonResponse
         ->get()
         ->map(function ($m) {
             // Forcer le recalcul des relations agrégées
-            $totalCotise   = (int) $m->cotisations()->where('statut', 'paye')->sum('montant');
+            // Même calcul que la fiche du membre : l'argent d'une semaine partielle est en caisse.
+            $totalCotise   = $m->total_cotise_cfa;
             $totalDistrib  = (int) $m->distributions()->sum('montant');
             $duVersTontine = max(0, $totalDistrib - $totalCotise);
             $creditMembre  = max(0, $totalCotise  - $totalDistrib);
