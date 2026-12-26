@@ -7,8 +7,9 @@ use App\Models\Membre;
 use Carbon\Carbon;
 
 /**
- * Abandon à partir du 2 janvier 2027 : ce qui reste du cycle (cotisé − prélèvement − distributions reçues)
- * est partagé moitié-moitié avec le tontinier et rendu après la semaine 52 ; sous 50 000 F cotisés, le membre perd tout.
+ * Abandon à partir du 2 janvier 2027 (règlement, art. 11 et 12) : ce qui reste du cycle (cotisé − prélèvement
+ * − distributions reçues) va pour un tiers à la caisse et deux tiers au membre, rendus un mois après la fin
+ * de la tontine ; sous 50 000 F cotisés, le membre perd tout.
  */
 class ReglementAbandon
 {
@@ -28,17 +29,17 @@ class ReglementAbandon
         $distributions = (int) $membre->distributions()->whereYear('date_distribution', $annee)->sum('montant');
         $reste = max(0, $cotise - $prelevement - $distributions);
         $perdTout = $cotise < TontineCalcService::SEUIL_ABANDON;
-        $partMembre = $perdTout ? 0 : intdiv($reste, 2);
+        $partMembre = $perdTout ? 0 : intdiv($reste * 2, 3);
 
         return [
             'cotise'         => $cotise,
             'prelevement'    => $prelevement,
             'distributions'  => $distributions,
             'reste'          => $reste,
-            'part_tontinier' => $reste - $partMembre,
+            'part_caisse'    => $reste - $partMembre,
             'part_membre'    => $partMembre,
             'perd_tout'      => $perdTout,
-            'a_rendre_le'    => $this->calc->dateSamedi(Versement::DERNIERE_SEMAINE, $annee)->format('d/m/Y'),
+            'a_rendre_le'    => $this->calc->dateSamedi(Versement::DERNIERE_SEMAINE, $annee)->addMonthNoOverflow()->format('d/m/Y'),
         ];
     }
 }
