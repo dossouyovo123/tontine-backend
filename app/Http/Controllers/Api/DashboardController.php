@@ -47,11 +47,13 @@ $collecte = (int) Cotisation::where('cotisations.num_semaine', $semaine)
                              ->sum('cotisations.montant');
                              
         // ── Sanctions décomposées ─────────────────────────────────
-        $sanctTotal     = (int) Sanction::comptees()->sum('montant');
-        $sanctEncaisse  = (int) Sanction::where('statut', 'paye')->sum('montant');
-        $sanctEnAttente = $sanctTotal - $sanctEncaisse; // plus fiable que != 'paye'
+        // Le bilan de l'accueil est celui de la tontine de l'année : chaque cycle se règle à part.
+        $sanctTotal     = (int) Sanction::comptees()->whereYear('date_sanction', $annee)->sum('montant');
+        $sanctEncaisse  = (int) Sanction::where('statut', 'paye')->whereYear('date_sanction', $annee)->sum('montant');
+        // Une sanction impayée reste à encaisser, quelle que soit son année.
+        $sanctEnAttente = (int) Sanction::comptees()->where('statut', '!=', 'paye')->sum('montant');
         $totalBenefices = (int) Benefice::where('annee', $annee)->sum('montant_benefice');
-        $totalDepenses  = (int) Depense::sum('montant');
+        $totalDepenses  = (int) Depense::whereYear('date_depense', $annee)->sum('montant');
         return response()->json([
             'semaine_courante' => $semaine,
             'date_samedi'      => $dateSamedi,
@@ -78,10 +80,12 @@ $collecte = (int) Cotisation::where('cotisations.num_semaine', $semaine)
     // ← CORRIGÉ : exclut les membres supprimés
     'cotisations' => (int) Cotisation::join('membres', 'membres.id', '=', 'cotisations.membre_id')
                                       ->whereNull('membres.deleted_at')
+                                      ->where('cotisations.annee', $annee)
+                                      ->whereIn('cotisations.statut', ['paye', 'partiel'])
                                       ->sum('cotisations.montant'),
 
     // Distributions — pas de soft-delete sur les distributions
-    'distributions' => (int) Distribution::sum('montant'),
+    'distributions' => (int) Distribution::whereYear('date_distribution', $annee)->sum('montant'),
 
     'sanctions'            => $sanctTotal,
     'sanctions_encaisse'   => $sanctEncaisse,
@@ -100,7 +104,7 @@ $collecte = (int) Cotisation::where('cotisations.num_semaine', $semaine)
                  ],
             'depenses' => [
             'total'      => $totalDepenses,
-           'nb_depenses'=> (int) Depense::count(),
+           'nb_depenses'=> (int) Depense::whereYear('date_depense', $annee)->count(),
                 ],
         
                 ]);
