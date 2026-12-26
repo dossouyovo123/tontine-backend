@@ -7,7 +7,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\{Cotisation, CotisationVersement, Membre};
-use App\Services\{Audit, TontineCalcService, CotisationService, Prelevement, Versement};
+use App\Services\{Audit, TontineCalcService, CotisationService, Prelevement, SanctionsRetard, Versement};
 use Illuminate\Support\Str;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -215,6 +215,7 @@ public function encaisser(Request $request): JsonResponse
         $morceaux[0]['cotisation'], $total);
 
     $prelevement = Prelevement::apresPaiement($membre, $annee);
+    app(SanctionsRetard::class)->apresPaiement($membre);
     $principal = collect($morceaux)->first(fn ($m) => $m['cotisation']->num_semaine === $semaine) ?? $morceaux[0];
 
     return response()->json(array_merge($this->formatSemaine($principal['cotisation'], $mise), [

@@ -7,7 +7,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Membre;
-use App\Services\{TontineCalcService, CotisationService, Versement};
+use App\Services\{TontineCalcService, CotisationService, SanctionsRetard, Versement};
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
@@ -122,6 +122,7 @@ class MembreController extends Controller
             'motif'         => $s->motif,
             'montant'       => (int) $s->montant,
             'statut'        => $s->statut,
+            'etat'          => $s->etat,
             'notes'         => $s->notes,
             'date_sanction' => Carbon::parse($s->date_sanction)->format('d/m/Y'),
         ]);
@@ -202,6 +203,7 @@ public function update(Request $request, Membre $membre): JsonResponse
         }
 
         $membre->update(['a_abandonne' => true, 'is_active' => false]);
+        app(SanctionsRetard::class)->apresAbandon($membre);
         $membre->refresh();
 
         return response()->json([

@@ -63,6 +63,9 @@ class SanctionController extends Controller
         if ($sanction->statut === 'paye') {
             return response()->json(['message' => 'Déjà marquée payée.'], 422);
         }
+        if ($sanction->annulee_le) {
+            return response()->json(['message' => 'Sanction annulée à l\'abandon du membre : elle ne se paie plus.'], 422);
+        }
 
         $sanction->update([
             'statut'        => 'paye',
@@ -84,6 +87,7 @@ private function formatSanction(Sanction $s): array
         'statut'        => $s->statut,
         'notes'         => $s->notes,
         'auto_genere'   => (bool) $s->auto_genere,   // ← NOUVEAU
+        'etat'          => $s->etat,
         'date_sanction' => $s->date_sanction
             ? \Carbon\Carbon::parse($s->date_sanction)->format('d/m/Y')
             : '',

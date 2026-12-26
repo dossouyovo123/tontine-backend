@@ -20,14 +20,32 @@ class Sanction extends Model
  
     protected $fillable = [
         'membre_id', 'motif', 'montant',
-        'date_sanction', 'statut', 'date_paiement', 'notes', 'auto_genere',
+        'date_sanction', 'statut', 'date_paiement', 'notes', 'auto_genere', 'mise_de_cote_le', 'annulee_le',
     ];
  
     protected $casts = [
         'auto_genere'   => 'boolean',
         'date_sanction'  => 'date',
         'date_paiement'  => 'date',
+        'mise_de_cote_le' => 'datetime',
+        'annulee_le'      => 'datetime',
     ];
+
+    /** Sanctions qui comptent dans les totaux : une sanction payée compte toujours. */
+    public function scopeComptees($query)
+    {
+        return $query->where(fn ($q) => $q->where('statut', 'paye')
+            ->orWhere(fn ($q) => $q->whereNull('mise_de_cote_le')->whereNull('annulee_le')));
+    }
+
+    public function getEtatAttribute(): ?string
+    {
+        if ($this->statut === 'paye') {
+            return null;
+        }
+
+        return $this->annulee_le ? 'annulee' : ($this->mise_de_cote_le ? 'mise_de_cote' : null);
+    }
  
     public function membre(): BelongsTo
     {

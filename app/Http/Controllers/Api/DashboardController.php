@@ -46,7 +46,7 @@ $collecte = (int) Cotisation::where('cotisations.num_semaine', $semaine)
                              ->sum('cotisations.montant');
                              
         // ── Sanctions décomposées ─────────────────────────────────
-        $sanctTotal     = (int) Sanction::sum('montant');
+        $sanctTotal     = (int) Sanction::comptees()->sum('montant');
         $sanctEncaisse  = (int) Sanction::where('statut', 'paye')->sum('montant');
         $sanctEnAttente = $sanctTotal - $sanctEncaisse; // plus fiable que != 'paye'
         $totalBenefices = (int) Benefice::where('annee', $annee)->sum('montant_benefice');
@@ -130,13 +130,13 @@ $collecte = (int) Cotisation::where('cotisations.num_semaine', $semaine)
 
     public function statsSanctions(): JsonResponse
     {
-        $total     = (int) Sanction::sum('montant');
+        $total     = (int) Sanction::comptees()->sum('montant');
         $encaisse  = (int) Sanction::where('statut', 'paye')->sum('montant');
         return response()->json([
             'total'      => $total,
             'encaisse'   => $encaisse,
             'en_attente' => $total - $encaisse,
-            'par_motif'  => Sanction::selectRaw('motif, COUNT(*) as nb, SUM(montant) as total')
+            'par_motif'  => Sanction::comptees()->selectRaw('motif, COUNT(*) as nb, SUM(montant) as total')
                 ->groupBy('motif')->get(),
         ]);
     }

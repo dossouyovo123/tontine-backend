@@ -5,7 +5,7 @@ namespace App\Console\Commands;
 use App\Models\Cotisation;
 use App\Models\Membre;
 use App\Models\Sanction;
-use App\Services\TontineCalcService;
+use App\Services\{SanctionsRetard, TontineCalcService, Versement};
 use Carbon\Carbon;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -19,7 +19,7 @@ class SanctionnerRetardCotisation extends Command
 
     protected $description = 'Applique automatiquement une sanction 300 CFA pour chaque membre qui n\'a pas cotisé.';
 
-    public function __construct(private TontineCalcService $calc)
+    public function __construct(private TontineCalcService $calc, private Versement $versement, private SanctionsRetard $retards)
     {
         parent::__construct();
     }
@@ -70,6 +70,15 @@ class SanctionnerRetardCotisation extends Command
         $skipped      = 0;
 
         foreach ($membresImpaye as $membreId) {
+            $membre = Membre::find($membreId);
+            if ($semaine < $this->versement->premiereSemaineDue($membre, $annee)) {
+                continue;
+            }
+            $sansPayer = $this->retards->semainesSansPayer($membre, $annee, $semaine);
+            if ($sansPayer > SanctionsRetard::SEUIL) {
+                continue;
+            }
+
             $exists = Sanction::where('membre_id',    $membreId)
                 ->where('motif',       'retard_cotisation')
                 ->where('auto_genere', true)
@@ -97,6 +106,9 @@ class SanctionnerRetardCotisation extends Command
                         'auto_genere'   => true,
                     ]);
                 });
+            }
+            if (! $isDry && $sansPayer >= SanctionsRetard::SEUIL) {
+                $this->retards->mettreDeCote($membre);
             }
             $created++;
             $this->line(" → Membre #$membreId — sanction 300  créée");
