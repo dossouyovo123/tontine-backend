@@ -61,6 +61,23 @@ Route::prefix('v1')->group(function () {
 
             Route::apiResource('sanctions', SanctionController::class)->only(['index', 'show']);
 
+            // Les secondaires voient tout ; seules les actions restent au principal.
+            Route::get('dashboard',         [DashboardController::class, 'index']);
+            Route::get('stats/cotisations', [DashboardController::class, 'statsCotisations']);
+            Route::get('stats/sanctions',   [DashboardController::class, 'statsSanctions']);
+            Route::get('stats/membres',     [DashboardController::class, 'statsMembres']);
+
+            // Segment fixe 'soldes' AVANT {distribution}
+            Route::get('distributions/soldes',             [DistributionController::class, 'soldes']);
+            Route::get('distributions',                    [DistributionController::class, 'index']);
+            Route::get('distributions/{distribution}',     [DistributionController::class, 'show']);
+            Route::get('distributions/{distribution}/pdf', [DistributionController::class, 'exportPdf']);
+
+            Route::get('benefices/stats', [BeneficeController::class, 'stats']);
+            Route::get('benefices',       [BeneficeController::class, 'index']);
+
+            Route::apiResource('depenses', DepenseController::class)->only(['index', 'show']);
+
             // ── PRINCIPAL UNIQUEMENT ──────────────────────────────────────
             Route::middleware('principal')->group(function () {
 
@@ -71,11 +88,6 @@ Route::prefix('v1')->group(function () {
 
                 Route::get('audit', [AuditController::class, 'index']);
 
-                Route::get('dashboard',         [DashboardController::class, 'index']);
-                Route::get('stats/cotisations', [DashboardController::class, 'statsCotisations']);
-                Route::get('stats/sanctions',   [DashboardController::class, 'statsSanctions']);
-                Route::get('stats/membres',     [DashboardController::class, 'statsMembres']);
-
                 Route::post('membres/{membre}/abandonner', [MembreController::class, 'abandonner']);
                 Route::post('membres/{membre}/reactiver',  [MembreController::class, 'reactiver']);
                 Route::apiResource('membres', MembreController::class)->only(['update', 'destroy']);
@@ -84,14 +96,9 @@ Route::prefix('v1')->group(function () {
                 Route::post('sanctions/{sanction}/marquer-paye', [SanctionController::class, 'marquerPaye']);
                 Route::apiResource('sanctions', SanctionController::class)->only(['store', 'destroy']);
 
-                // Segment fixe 'soldes' AVANT {distribution}
-                Route::get   ('distributions/soldes',             [DistributionController::class, 'soldes']);
-                Route::get   ('distributions',                    [DistributionController::class, 'index']);
-                Route::post  ('distributions',                    [DistributionController::class, 'store']);
-                Route::put   ('distributions/{distribution}',     [DistributionController::class, 'update']);
-                Route::delete('distributions/{distribution}',     [DistributionController::class, 'destroy']);
-                Route::get   ('distributions/{distribution}',     [DistributionController::class, 'show']);
-                Route::get   ('distributions/{distribution}/pdf', [DistributionController::class, 'exportPdf']);
+                Route::post  ('distributions',                [DistributionController::class, 'store']);
+                Route::put   ('distributions/{distribution}', [DistributionController::class, 'update']);
+                Route::delete('distributions/{distribution}', [DistributionController::class, 'destroy']);
 
                 Route::post('complements/{complement}/approuver', [ComplementController::class, 'approuver']);
                 Route::post('complements/{complement}/refuser',   [ComplementController::class, 'refuser']);
@@ -101,13 +108,11 @@ Route::prefix('v1')->group(function () {
 
                 // Segment fixe 'calculer' et 'stats' AVANT {benefice}
                 Route::post  ('benefices/calculer',   [BeneficeController::class, 'calculer']);
-                Route::get   ('benefices/stats',      [BeneficeController::class, 'stats']);
-                Route::get   ('benefices',            [BeneficeController::class, 'index']);
                 Route::delete('benefices/{benefice}', [BeneficeController::class, 'destroy']);
 
                 // POST pour update (multipart/form-data + image)
                 Route::post('depenses/{depense}/update', [DepenseController::class, 'update']);
-                Route::apiResource('depenses', DepenseController::class)->except(['update']);
+                Route::apiResource('depenses', DepenseController::class)->only(['store', 'destroy']);
             });
         });
     });

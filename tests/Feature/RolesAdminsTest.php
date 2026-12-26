@@ -59,21 +59,31 @@ class RolesAdminsTest extends TestCase
 
     // ── Accès par rôle ─────────────────────────────────────────
 
-    public function test_secondaire_n_accede_pas_aux_fonctions_du_principal(): void
+    public function test_secondaire_n_agit_que_sur_les_encaissements(): void
     {
         Sanctum::actingAs($this->admin());
         $membre = $this->membre();
 
-        $this->getJson('/api/v1/dashboard')->assertForbidden();
-        $this->getJson('/api/v1/benefices')->assertForbidden();
-        $this->getJson('/api/v1/depenses')->assertForbidden();
-        $this->getJson('/api/v1/distributions')->assertForbidden();
-        $this->getJson('/api/v1/complements')->assertForbidden();
+        $this->postJson('/api/v1/distributions', [])->assertForbidden();
         $this->postJson('/api/v1/sanctions', [])->assertForbidden();
+        $this->postJson('/api/v1/depenses', [])->assertForbidden();
+        $this->postJson('/api/v1/benefices/calculer', [])->assertForbidden();
+        $this->getJson('/api/v1/complements')->assertForbidden();
         $this->putJson("/api/v1/membres/{$membre->id}", ['nom' => 'X'])->assertForbidden();
         $this->deleteJson("/api/v1/membres/{$membre->id}")->assertForbidden();
         $this->postJson("/api/v1/membres/{$membre->id}/abandonner")->assertForbidden();
         $this->getJson('/api/v1/admins')->assertForbidden();
+        $this->getJson('/api/v1/audit')->assertForbidden();
+    }
+
+    public function test_secondaire_voit_le_tableau_de_bord_et_tous_les_historiques(): void
+    {
+        Sanctum::actingAs($this->admin());
+
+        foreach (['dashboard', 'stats/cotisations', 'stats/sanctions', 'stats/membres', 'distributions',
+            'distributions/soldes', 'benefices', 'benefices/stats', 'depenses'] as $route) {
+            $this->getJson("/api/v1/$route")->assertOk();
+        }
     }
 
     public function test_secondaire_consulte_les_membres_et_leurs_sanctions(): void
