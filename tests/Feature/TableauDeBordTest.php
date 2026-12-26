@@ -70,14 +70,15 @@ class TableauDeBordTest extends TestCase
         }
 
         Sanction::create(['membre_id' => $membre->id, 'motif' => 'livret_perdu', 'montant' => 2000, 'date_sanction' => '2026-11-07', 'statut' => 'en_attente']);
+        Sanction::create(['membre_id' => $membre->id, 'motif' => 'retard_reunion', 'montant' => 300, 'date_sanction' => '2027-02-13', 'statut' => 'en_attente']);
 
         $data = $this->getJson('/api/v1/dashboard')->assertOk()->json();
 
         $this->assertSame(2700, $data['totaux']['cotisations']);
         $this->assertSame(3000, $data['totaux']['distributions']);
-        $this->assertSame(500, $data['totaux']['sanctions']);
+        $this->assertSame(800, $data['totaux']['sanctions']);
         $this->assertSame(500, $data['totaux']['sanctions_encaisse']);
-        $this->assertSame(2000, $data['totaux']['sanctions_en_attente']);
+        $this->assertSame(300, $data['totaux']['sanctions_en_attente']);
         $this->assertSame(3000, $data['depenses']['total']);
         $this->assertSame(1, $data['depenses']['nb_depenses']);
     }

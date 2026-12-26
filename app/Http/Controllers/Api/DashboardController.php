@@ -50,8 +50,7 @@ $collecte = (int) Cotisation::where('cotisations.num_semaine', $semaine)
         // Le bilan de l'accueil est celui de la tontine de l'année : chaque cycle se règle à part.
         $sanctTotal     = (int) Sanction::comptees()->whereYear('date_sanction', $annee)->sum('montant');
         $sanctEncaisse  = (int) Sanction::where('statut', 'paye')->whereYear('date_sanction', $annee)->sum('montant');
-        // Une sanction impayée reste à encaisser, quelle que soit son année.
-        $sanctEnAttente = (int) Sanction::comptees()->where('statut', '!=', 'paye')->sum('montant');
+        $sanctEnAttente = $sanctTotal - $sanctEncaisse;
         $totalBenefices = (int) Benefice::where('annee', $annee)->sum('montant_benefice');
         $totalDepenses  = (int) Depense::whereYear('date_depense', $annee)->sum('montant');
         return response()->json([
@@ -135,13 +134,14 @@ $collecte = (int) Cotisation::where('cotisations.num_semaine', $semaine)
 
     public function statsSanctions(): JsonResponse
     {
-        $total     = (int) Sanction::comptees()->sum('montant');
-        $encaisse  = (int) Sanction::where('statut', 'paye')->sum('montant');
+        $annee     = now()->year;
+        $total     = (int) Sanction::comptees()->whereYear('date_sanction', $annee)->sum('montant');
+        $encaisse  = (int) Sanction::where('statut', 'paye')->whereYear('date_sanction', $annee)->sum('montant');
         return response()->json([
             'total'      => $total,
             'encaisse'   => $encaisse,
             'en_attente' => $total - $encaisse,
-            'par_motif'  => Sanction::comptees()->selectRaw('motif, COUNT(*) as nb, SUM(montant) as total')
+            'par_motif'  => Sanction::comptees()->whereYear('date_sanction', $annee)->selectRaw('motif, COUNT(*) as nb, SUM(montant) as total')
                 ->groupBy('motif')->get(),
         ]);
     }
