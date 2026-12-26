@@ -33,7 +33,8 @@ class DashboardController extends Controller
         // Membres actifs qui N'ONT PAS encore payé → jamais négatif
         $payesIds = Cotisation::where('num_semaine', $semaine)->where('annee', $annee)
             ->where('statut', 'paye')->pluck('membre_id')->all();
-        $nbRetard = Membre::actifs()->whereNotIn('id', $payesIds)->get()
+        // Un salarié a jusqu'au dernier samedi du mois : il n'est pas en retard dans la semaine.
+        $nbRetard = Membre::actifs()->where('frequence', '!=', 'mensuel')->whereNotIn('id', $payesIds)->get()
             ->filter(fn ($m) => $semaine >= $this->versement->premiereSemaineDue($m, $annee))
             ->count();
 

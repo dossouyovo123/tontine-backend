@@ -76,7 +76,12 @@ class CotisationController extends Controller
             ->groupBy('membre_id')
             ->map(fn ($c) => $c->pluck('num_semaine')->all());
 
-        $liste = $membres->map(function ($m) use ($cotisations, $avances, $semaine, $annee) {
+        $mois = $this->versement->semainesDuMois($annee, $semaine);
+        $duMois = Cotisation::where('annee', $annee)->whereIn('num_semaine', $mois)
+            ->whereIn('membre_id', $membres->where('frequence', 'mensuel')->pluck('id'))
+            ->get()->groupBy('membre_id');
+
+        $liste = $membres->map(function ($m) use ($cotisations, $avances, $semaine, $annee, $mois, $duMois) {
             $cot = $cotisations->get($m->id);
             if (! $cot?->montant && $semaine < $this->versement->premiereSemaineDue($m, $annee)) {
                 // Semaine d'avant l'inscription : rien à encaisser.
@@ -103,6 +108,11 @@ class CotisationController extends Controller
                     ? $cot->encaisse_le->timezone(config('tontine.timezone'))->format('H:i')
                     : null,
                 'avance_jusqu_a' => $avance,
+                'frequence'      => $m->frequence ?? 'hebdo',
+                'reste_du_mois'  => $m->frequence === 'mensuel'
+                    ? collect($mois)->filter(fn ($s) => $s >= $this->versement->premiereSemaineDue($m, $annee))
+                        ->sum(fn ($s) => $this->resteSemaine($duMois->get($m->id)?->firstWhere('num_semaine', $s), $m->montant_cotisation))
+                    : null,
             ];
         });
 
@@ -160,7 +170,7 @@ public function encaisser(Request $request): JsonResponse
                 'message' => "{$membre->nom} est à jour jusqu'à la semaine ".Versement::DERNIERE_SEMAINE." : il n'y a plus rien à encaisser.",
             ], 409));
         }
-        $montant = $data['montant'] ?? $restes->first();
+        $montant = $data['montant'] ?? $this->montantParDefaut($membre, $annee, $semaine, $restes);
         $maximum = $restes->sum();
 
         if ($montant > $maximum) {
@@ -231,6 +241,19 @@ public function encaisser(Request $request): JsonResponse
         ],
         'prelevement' => $prelevement ? ['montant' => $prelevement->montant_benefice] : null,
     ]), 201);
+}
+
+/** Un salarié paie par défaut tout ce qui reste de son mois (4 ou 5 samedis), les autres une semaine. */
+private function montantParDefaut(Membre $membre, int $annee, int $semaine, $restes): ?int
+{
+    if ($membre->frequence === 'mensuel') {
+        $duMois = $restes->only($this->versement->semainesDuMois($annee, $semaine))->sum();
+        if ($duMois > 0) {
+            return $duMois;
+        }
+    }
+
+    return $restes->first();
 }
 
 private function resteSemaine(?Cotisation $cotisation, int $mise): int

@@ -31,6 +31,20 @@ class Versement
         ];
     }
 
+    /** Semaines dont le samedi tombe dans le même mois que celui de $semaine. */
+    public function semainesDuMois(int $annee, int $semaine): array
+    {
+        $mois = $this->calc->dateSamedi($semaine, $annee)->month;
+
+        return array_values(array_filter(range(1, self::DERNIERE_SEMAINE),
+            fn ($s) => $this->calc->dateSamedi($s, $annee)->month === $mois));
+    }
+
+    public function estDernierSamediDuMois(int $annee, int $semaine): bool
+    {
+        return $semaine === max($this->semainesDuMois($annee, $semaine));
+    }
+
     /** Avant le cycle 2026, l'ancienne règle s'applique : toutes les semaines sont dues. */
     public function premiereSemaineDue(Membre $membre, int $annee): int
     {

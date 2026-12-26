@@ -74,8 +74,14 @@ class SanctionnerRetardCotisation extends Command
             if ($semaine < $this->versement->premiereSemaineDue($membre, $annee)) {
                 continue;
             }
+            if ($membre->frequence === 'mensuel') {
+                // Une seule sanction, au dernier samedi du mois, si le mois n'est pas soldé.
+                if (! $this->versement->estDernierSamediDuMois($annee, $semaine) || $this->moisPaye($membre, $annee, $semaine)) {
+                    continue;
+                }
+            }
             $sansPayer = $this->retards->semainesSansPayer($membre, $annee, $semaine);
-            if ($sansPayer > SanctionsRetard::SEUIL) {
+            if ($membre->frequence !== 'mensuel' && $sansPayer > SanctionsRetard::SEUIL) {
                 continue;
             }
 
@@ -107,7 +113,7 @@ class SanctionnerRetardCotisation extends Command
                     ]);
                 });
             }
-            if (! $isDry && $sansPayer >= SanctionsRetard::SEUIL) {
+            if (! $isDry && $membre->frequence !== 'mensuel' && $sansPayer >= SanctionsRetard::SEUIL) {
                 $this->retards->mettreDeCote($membre);
             }
             $created++;
@@ -119,5 +125,14 @@ class SanctionnerRetardCotisation extends Command
         $this->info("Doublons ignorés  : $skipped");
 
         return self::SUCCESS;
+    }
+
+    private function moisPaye(Membre $membre, int $annee, int $semaine): bool
+    {
+        $dues = array_filter($this->versement->semainesDuMois($annee, $semaine),
+            fn ($s) => $s >= $this->versement->premiereSemaineDue($membre, $annee));
+
+        return Cotisation::where('membre_id', $membre->id)->where('annee', $annee)
+            ->whereIn('num_semaine', $dues)->where('statut', 'paye')->count() === count($dues);
     }
 }

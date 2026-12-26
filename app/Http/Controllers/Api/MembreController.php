@@ -64,6 +64,7 @@ class MembreController extends Controller
         'adresse'    => 'nullable|string',
         'profession' => 'required|string',
         'tontine_id' => 'required|exists:tontines,id',
+        'frequence'  => 'sometimes|in:hebdo,mensuel',
     ]);
 
     // ── Vérification doublon par nom (insensible à la casse) ──
@@ -173,6 +174,7 @@ public function update(Request $request, Membre $membre): JsonResponse
         'profession' => 'sometimes|string',
         'is_active'  => 'sometimes|boolean',
         'tontine_id' => 'sometimes|exists:tontines,id', // ← AJOUT
+        'frequence'  => 'sometimes|in:hebdo,mensuel',
     ]);
 
     $membre->update($data);
@@ -324,6 +326,7 @@ public function update(Request $request, Membre $membre): JsonResponse
         'est_eligible_moto'           => $m->est_eligible_moto,
         'perd_argent_si_abandon'      => $m->perd_argent_si_abandon,
         'montant_cotisation'          => $m->montant_cotisation,
+        'frequence'                   => $m->frequence ?? 'hebdo',
         'tontine_id'                  => $m->tontine_id,
         'tontine' => $m->tontine ? [
             'id'        => $m->tontine->id,
