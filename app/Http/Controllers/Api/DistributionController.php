@@ -51,17 +51,17 @@ class DistributionController extends Controller
      * Trié par du_vers_tontine décroissant (membres les plus endettés en premier).
      */
 
-public function soldes(): JsonResponse
+public function soldes(Request $request): JsonResponse
 {
-    // withoutGlobalScopes() + fresh() garantit pas de cache de modèle
+    // Une tontine annuelle se règle à part : soldes de l'année demandée (en cours par défaut).
+    $annee = (int) ($request->validate(['annee' => 'sometimes|integer|min:2020|max:2100'])['annee'] ?? now()->year);
     $membres = Membre::actifs()
         ->with('tontine')
         ->get()
-        ->map(function ($m) {
-            // Forcer le recalcul des relations agrégées
-            // Même calcul que la fiche du membre : l'argent d'une semaine partielle est en caisse.
+        ->map(function ($m) use ($annee) {
             $totalCotise   = $m->total_cotise_cfa;
             $totalDistrib  = $m->total_distributions_recues;
+            $solde         = $m->soldeDuCycle($annee);
 
             return [
                 'id'                          => $m->id,
@@ -74,10 +74,11 @@ public function soldes(): JsonResponse
                 'total_preleve'               => $m->total_preleve,
                 'total_distributions_recues'  => $totalDistrib,
                 'total_preleve'               => $m->total_preleve,
-                'du_vers_tontine'             => $m->du_vers_tontine,
-                'credit_vers_membre'          => $m->credit_vers_membre,
-                'solde_net'                   => $m->solde_net,
-                'du_membre'                   => $m->du_vers_tontine,   // alias legacy
+                'solde'                       => $solde,
+                'du_vers_tontine'             => max(0, -$solde['net']),
+                'credit_vers_membre'          => max(0, $solde['net']),
+                'solde_net'                   => $solde['net'],
+                'du_membre'                   => max(0, -$solde['net']),   // alias legacy
                 'a_termine_tontine'           => $m->a_termine_tontine,
                 'montant_cotisation'          => $m->montant_cotisation,
                 'tontine' => $m->tontine ? [
@@ -92,6 +93,7 @@ public function soldes(): JsonResponse
         ->values();
 
     return response()->json([
+        'annee'                 => $annee,
         'membres'               => $membres,
         'total_du_vers_tontine' => $membres->sum('du_vers_tontine'),
         'total_credit_vers_mbr' => $membres->sum('credit_vers_membre'),

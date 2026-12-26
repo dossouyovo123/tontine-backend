@@ -322,9 +322,11 @@ public function update(Request $request, Membre $membre): JsonResponse
         'total_distributions_recues'  => $m->total_distributions_recues,
         // ── Calculs pré-faits (redondants mais utiles au frontend) ────────
         'total_preleve'               => $m->total_preleve,
-        'du_vers_tontine'             => $m->du_vers_tontine,
-        'credit_vers_membre'          => $m->credit_vers_membre,
-        'solde_net'                   => $m->solde_net,
+        // Solde de la tontine de l'année en cours (chaque cycle se règle à part).
+        'solde'                       => $solde = $m->soldeDuCycle(),
+        'du_vers_tontine'             => max(0, -$solde['net']),
+        'credit_vers_membre'          => max(0, $solde['net']),
+        'solde_net'                   => $solde['net'],
         // ─────────────────────────────────────────────────────────────────
         'est_eligible_moto'           => $m->est_eligible_moto,
         'perd_argent_si_abandon'      => $m->perd_argent_si_abandon,

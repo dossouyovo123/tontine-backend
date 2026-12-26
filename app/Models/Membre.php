@@ -158,7 +158,7 @@ class Membre extends Model
 }
 
     /**
-     * Solde net = total_cotise_cfa − prélèvement − total_distributions_recues
+     * Solde net de l'année en cours = cotisé − prélèvement − distributions reçues (voir soldeDuCycle)
      *
      * Négatif → le membre doit à la tontine (|solde| = du_vers_tontine)
      * Positif → la tontine doit au membre (= credit_vers_membre)
@@ -166,8 +166,21 @@ class Membre extends Model
      */
     public function getSoldeNetAttribute(): int
     {
-        // Le prélèvement revient au tontinier : il ne fait plus partie de ce que la tontine doit au membre.
-        return $this->totalCotiseCfa - $this->totalPreleve - $this->totalDistributionsRecues;
+        return $this->soldeDuCycle()['net'];
+    }
+
+    /**
+     * Solde d'une tontine annuelle (année en cours par défaut) : chaque cycle se règle à part.
+     * Le prélèvement revient au tontinier : il ne fait plus partie de ce que la tontine doit au membre.
+     */
+    public function soldeDuCycle(?int $annee = null): array
+    {
+        $annee ??= (int) now()->year;
+        $cotise = (int) $this->cotisations()->where('annee', $annee)->whereIn('statut', ['paye', 'partiel'])->sum('montant');
+        $preleve = (int) $this->benefices()->where('annee', $annee)->sum('montant_benefice');
+        $recu = (int) $this->distributions()->whereYear('date_distribution', $annee)->sum('montant');
+
+        return ['annee' => $annee, 'cotise' => $cotise, 'preleve' => $preleve, 'recu' => $recu, 'net' => $cotise - $preleve - $recu];
     }
 
     public function getTotalPreleveAttribute(): int
