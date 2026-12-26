@@ -131,7 +131,7 @@ class Membre extends Model
      *
      * Cas : il a reçu une distribution anticipée supérieure à ce qu'il a cotisé.
      * Chaque semaine cotisée réduit ce dû automatiquement.
-     * Formule : max(0, total_distributions_recues − total_cotise_cfa)
+     * Formule : max(0, total_distributions_recues + prélèvement − total_cotise_cfa)
      *
      * Exemple :
      *   - Distribué : 500 000 CFA (semaine 26)
@@ -142,7 +142,7 @@ class Membre extends Model
      */
     public function getDuVersTontineAttribute(): int
     {
-        return max(0, $this->totalDistributionsRecues - $this->totalCotiseCfa);
+        return max(0, -$this->soldeNet);
     }
 
     /**
@@ -150,15 +150,15 @@ class Membre extends Model
      *
      * Cas normal sans distribution anticipée, ou si le membre a cotisé
      * plus que ce qu'il a reçu.
-     * Formule : max(0, total_cotise_cfa − total_distributions_recues)
+     * Formule : max(0, total_cotise_cfa − prélèvement − total_distributions_recues)
      */
   public function getCreditVersMembreAttribute(): int
 {
-    return max(0, $this->totalCotiseCfa - $this->totalDistributionsRecues);
+    return max(0, $this->soldeNet);
 }
 
     /**
-     * Solde net = total_cotise_cfa − total_distributions_recues
+     * Solde net = total_cotise_cfa − prélèvement − total_distributions_recues
      *
      * Négatif → le membre doit à la tontine (|solde| = du_vers_tontine)
      * Positif → la tontine doit au membre (= credit_vers_membre)
@@ -166,7 +166,13 @@ class Membre extends Model
      */
     public function getSoldeNetAttribute(): int
     {
-        return $this->totalCotiseCfa - $this->totalDistributionsRecues;
+        // Le prélèvement revient au tontinier : il ne fait plus partie de ce que la tontine doit au membre.
+        return $this->totalCotiseCfa - $this->totalPreleve - $this->totalDistributionsRecues;
+    }
+
+    public function getTotalPreleveAttribute(): int
+    {
+        return (int) $this->benefices()->sum('montant_benefice');
     }
 
     /**

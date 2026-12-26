@@ -4,8 +4,8 @@
 //
 // Logique métier :
 //   • Le membre reçoit une distribution anticipée (avance).
-//   • du_vers_tontine = distributions_recues − total_cotise  (si > 0)
-//   • credit_vers_membre = total_cotise − distributions_recues  (si > 0)
+//   • du_vers_tontine = distributions_recues + prélèvement − total_cotise  (si > 0)
+//   • credit_vers_membre = total_cotise − prélèvement − distributions_recues  (si > 0)
 //   • Le dû diminue AUTOMATIQUEMENT à chaque cotisation — aucune
 //     saisie manuelle de remboursement n'est nécessaire ou permise.
 //   • On ne peut distribuer que si le membre est actif.
@@ -44,7 +44,7 @@ class DistributionController extends Controller
      * Retourne pour chaque membre actif :
      *   - du_vers_tontine  : ce que le membre doit à la tontine (avance reçue non couverte)
      *   - credit_vers_membre : ce que la tontine doit encore au membre
-     *   - solde_net        : total_cotise − distributions_recues (peut être négatif)
+     *   - solde_net        : total_cotise − prélèvement − distributions_recues (peut être négatif)
      *
      * Trié par du_vers_tontine décroissant (membres les plus endettés en premier).
      */
@@ -59,9 +59,7 @@ public function soldes(): JsonResponse
             // Forcer le recalcul des relations agrégées
             // Même calcul que la fiche du membre : l'argent d'une semaine partielle est en caisse.
             $totalCotise   = $m->total_cotise_cfa;
-            $totalDistrib  = (int) $m->distributions()->sum('montant');
-            $duVersTontine = max(0, $totalDistrib - $totalCotise);
-            $creditMembre  = max(0, $totalCotise  - $totalDistrib);
+            $totalDistrib  = $m->total_distributions_recues;
 
             return [
                 'id'                          => $m->id,
@@ -71,11 +69,13 @@ public function soldes(): JsonResponse
                 'profession'                  => $m->profession ?? '',
                 'semaines_cotisees'           => $m->semaines_cotisees,
                 'total_cotise_cfa'            => $totalCotise,
+                'total_preleve'               => $m->total_preleve,
                 'total_distributions_recues'  => $totalDistrib,
-                'du_vers_tontine'             => $duVersTontine,
-                'credit_vers_membre'          => $creditMembre,
-                'solde_net'                   => $totalCotise - $totalDistrib,
-                'du_membre'                   => $duVersTontine,        // alias legacy
+                'total_preleve'               => $m->total_preleve,
+                'du_vers_tontine'             => $m->du_vers_tontine,
+                'credit_vers_membre'          => $m->credit_vers_membre,
+                'solde_net'                   => $m->solde_net,
+                'du_membre'                   => $m->du_vers_tontine,   // alias legacy
                 'a_termine_tontine'           => $m->a_termine_tontine,
                 'montant_cotisation'          => $m->montant_cotisation,
                 'tontine' => $m->tontine ? [

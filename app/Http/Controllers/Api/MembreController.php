@@ -321,6 +321,7 @@ public function update(Request $request, Membre $membre): JsonResponse
         // ── AJOUT CRITIQUE — sans ça Flutter calcule duVersTontine = 0 ──
         'total_distributions_recues'  => $m->total_distributions_recues,
         // ── Calculs pré-faits (redondants mais utiles au frontend) ────────
+        'total_preleve'               => $m->total_preleve,
         'du_vers_tontine'             => $m->du_vers_tontine,
         'credit_vers_membre'          => $m->credit_vers_membre,
         'solde_net'                   => $m->solde_net,
