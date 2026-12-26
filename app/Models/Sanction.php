@@ -15,6 +15,7 @@ class Sanction extends Model
         'retard_cotisation'     => 300,
         'non_respect_statuts'   => 300,
         'absence_non_justifiee' => 500,
+        'livret_perdu'          => 2000,
         'autre'                 => 300,
     ];
  

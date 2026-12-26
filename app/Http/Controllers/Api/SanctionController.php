@@ -32,7 +32,7 @@ class SanctionController extends Controller
     {
         $data = $request->validate([
             'membre_id'     => 'required|exists:membres,id',
-            'motif'         => 'required|in:retard_reunion,absence_non_justifiee,retard_cotisation,non_respect_statuts,autre',
+            'motif'         => 'required|in:retard_reunion,absence_non_justifiee,retard_cotisation,non_respect_statuts,livret_perdu,autre',
             'date_sanction' => 'sometimes|date',
             'notes'         => 'nullable|string',
         ]);
