@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 class Audit
 {
     /** Champs jamais recopiés dans le journal. */
-    private const MASQUES = ['password', 'remember_token', 'otp', 'otp_code', 'otp_expires_at', 'created_at', 'updated_at', 'signature'];
+    private const MASQUES = ['password', 'remember_token', 'otp', 'otp_code', 'otp_expires_at', 'created_at', 'updated_at', 'signature', 'temoin_signature', 'membre_npi', 'temoin_npi'];
 
     public static function log(string $action, string $libelle, ?Model $sujet = null, ?int $montant = null, array $details = [], ?Admin $auteur = null): void
     {

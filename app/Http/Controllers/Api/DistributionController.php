@@ -114,16 +114,23 @@ public function soldes(): JsonResponse
             'date_distribution' => 'required|date',
             'note'              => 'nullable|string|max:500',
             // Signature du membre dessinée sur le téléphone (PNG en base64, ~300 Ko au plus).
-            'signature'         => ['required', 'string', 'max:400000', 'starts_with:data:image/png;base64,',
-                function ($attribute, $value, $fail) {
-                    $png = base64_decode(substr($value, 22), true);
-                    if ($png === false || ! str_starts_with($png, "\x89PNG\r\n\x1a\n")) {
-                        $fail('La signature du membre est illisible.');
-                    }
-                }],
+            'signature'         => $this->regleSignature('La signature du membre est illisible.'),
+            // Le témoin répond de la remise en cas de décès ou de litige.
+            'membre_npi'        => 'required|digits:10',
+            'temoin_nom'        => 'required|string|max:255',
+            'temoin_npi'        => 'required|digits:10|different:membre_npi',
+            'temoin_signature'  => $this->regleSignature('La signature du témoin est illisible.'),
         ], [
-            'signature.required'    => 'La signature du membre est obligatoire.',
-            'signature.starts_with' => 'La signature du membre est illisible.',
+            'signature.required'        => 'La signature du membre est obligatoire.',
+            'signature.starts_with'     => 'La signature du membre est illisible.',
+            'membre_npi.required'       => 'Le NPI du membre est obligatoire.',
+            'membre_npi.digits'         => 'Le NPI du membre compte 10 chiffres.',
+            'temoin_nom.required'       => 'Le nom du témoin est obligatoire.',
+            'temoin_npi.required'       => 'Le NPI du témoin est obligatoire.',
+            'temoin_npi.digits'         => 'Le NPI du témoin compte 10 chiffres.',
+            'temoin_npi.different'      => 'Le témoin doit être une autre personne que le membre.',
+            'temoin_signature.required' => 'La signature du témoin est obligatoire.',
+            'temoin_signature.starts_with' => 'La signature du témoin est illisible.',
         ]);
 
         $membre = Membre::with('tontine')->findOrFail($data['membre_id']);
@@ -144,6 +151,18 @@ public function soldes(): JsonResponse
         $distribution->load(['membre' => fn($q) => $q->withTrashed()->with('tontine')]);
 
         return response()->json($this->formatDistribution($distribution), 201);
+    }
+
+    /** Signature dessinée sur le téléphone : PNG en base64, ~300 Ko au plus (GD absent, on vérifie l'en-tête PNG). */
+    private function regleSignature(string $illisible): array
+    {
+        return ['required', 'string', 'max:400000', 'starts_with:data:image/png;base64,',
+            function ($attribute, $value, $fail) use ($illisible) {
+                $png = base64_decode(substr($value, 22), true);
+                if ($png === false || ! str_starts_with($png, "\x89PNG\r\n\x1a\n")) {
+                    $fail($illisible);
+                }
+            }];
     }
 
 // ── PUT /distributions/{id} ────────────────────────────────
@@ -187,7 +206,7 @@ public function update(Request $request, Distribution $distribution): JsonRespon
     public function show(Distribution $distribution): JsonResponse
     {
         $distribution->load(['membre' => fn($q) => $q->withTrashed()->with('tontine')]);
-        return response()->json($this->formatDistribution($distribution) + ['signature' => $distribution->signature]);
+        return response()->json($this->formatDistribution($distribution) + ['signature' => $distribution->signature, 'temoin_signature' => $distribution->temoin_signature]);
     }
 
     // ── DELETE /distributions/{id} ─────────────────────────────
@@ -224,6 +243,8 @@ public function update(Request $request, Distribution $distribution): JsonRespon
             'signee'            => $d->signe_le !== null,
             'signee_le'         => $d->signe_le?->timezone(config('tontine.timezone'))->format('d/m/Y H:i'),
             'remis_par'         => $d->remisPar?->nom,
+            'membre_npi'        => $d->membre_npi,
+            'temoin'            => $d->temoin_nom ? ['nom' => $d->temoin_nom, 'npi' => $d->temoin_npi] : null,
             'date_distribution' => $d->date_distribution
                 ? Carbon::parse($d->date_distribution)->format('d/m/Y')
                 : '',

@@ -11,10 +11,10 @@ class Distribution extends Model
 {
     protected $fillable = [
         'membre_id', 'montant', 'date_distribution', 'note',
-        'recu', 'signature', 'signe_le', 'remis_par',
+        'recu', 'signature', 'signe_le', 'remis_par', 'membre_npi', 'temoin_nom', 'temoin_npi', 'temoin_signature',
     ];
 
-    protected $hidden = ['signature'];
+    protected $hidden = ['signature', 'temoin_signature'];
  
     protected $casts = [
         'date_distribution' => 'date',

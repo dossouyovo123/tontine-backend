@@ -45,7 +45,8 @@ class SignatureDistributionTest extends TestCase
     {
         return $this->postJson('/api/v1/distributions', array_merge([
             'membre_id' => $membre->id, 'montant' => 50000, 'date_distribution' => '2027-03-06',
-            'signature' => self::PNG,
+            'signature' => self::PNG, 'membre_npi' => '1234567890',
+            'temoin_nom' => 'Afi Dossou', 'temoin_npi' => '0987654321', 'temoin_signature' => self::PNG,
         ], $extra));
     }
 
@@ -103,5 +104,35 @@ class SignatureDistributionTest extends TestCase
         $this->getJson('/api/v1/distributions')->assertOk()->assertJsonPath('data.0.signee', false);
         $this->getJson("/api/v1/membres/{$membre->id}")->assertOk()
             ->assertJsonPath('membre.distributions.0.signee', false);
+    }
+
+    public function test_une_distribution_exige_le_npi_du_membre_et_un_temoin_qui_signe(): void
+    {
+        $membre = $this->membre();
+
+        foreach (['membre_npi', 'temoin_nom', 'temoin_npi', 'temoin_signature'] as $champ) {
+            $this->distribuer($membre, [$champ => null])->assertStatus(422)->assertJsonValidationErrors($champ);
+        }
+        $this->distribuer($membre, ['membre_npi' => '12345'])->assertStatus(422)->assertJsonValidationErrors('membre_npi');
+        $this->distribuer($membre, ['temoin_npi' => '1234567890'])->assertStatus(422)
+            ->assertJsonPath('errors.temoin_npi.0', 'Le témoin doit être une autre personne que le membre.');
+        $this->distribuer($membre, ['temoin_signature' => 'pas une image'])->assertStatus(422)->assertJsonValidationErrors('temoin_signature');
+
+        $this->assertSame(0, Distribution::count());
+    }
+
+    public function test_le_recu_garde_le_npi_et_le_temoin(): void
+    {
+        $membre = $this->membre();
+
+        $id = $this->distribuer($membre)->assertCreated()
+            ->assertJsonPath('membre_npi', '1234567890')
+            ->assertJsonPath('temoin.nom', 'Afi Dossou')
+            ->assertJsonPath('temoin.npi', '0987654321')
+            ->assertJsonMissingPath('temoin_signature')
+            ->json('id');
+
+        $this->getJson("/api/v1/distributions/$id")->assertOk()->assertJsonPath('temoin_signature', self::PNG);
+        $this->assertStringNotContainsString('iVBOR', json_encode(\App\Models\AuditLog::pluck('details')));
     }
 }
