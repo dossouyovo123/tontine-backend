@@ -70,7 +70,7 @@ class SignatureDistributionTest extends TestCase
             ->assertJsonPath('remis_par', 'Principal')
             ->assertJsonPath('note', 'Remis en espèces')
             ->assertJsonPath('recu', "Je soussigné Kossi Mensah, reconnait avoir ramassé en tranche. "
-                ."Je m'engage à respecter les articles 13 et 14 du règlement de l'association. "
+                ."Je m'engage à respecter les articles 14 et 15 du règlement de l'association. "
                 .'Le présent document lui est délivré pour servir et valoir ce que de droit.')
             ->json('id');
 

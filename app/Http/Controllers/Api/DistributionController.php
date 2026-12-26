@@ -136,7 +136,7 @@ public function soldes(): JsonResponse
 
         $membre = Membre::with('tontine')->findOrFail($data['membre_id']);
         $data['recu'] = "Je soussigné {$membre->nom}, reconnait avoir ramassé en tranche. "
-              . "Je m'engage à respecter les articles 13 et 14 du règlement de l'association. "
+              . "Je m'engage à respecter les articles 14 et 15 du règlement de l'association. "
               . "Le présent document lui est délivré pour servir et valoir ce que de droit.";
         $data['signe_le']  = now();
         $data['remis_par'] = $request->user()->id;
