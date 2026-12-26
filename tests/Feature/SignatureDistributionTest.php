@@ -7,6 +7,7 @@ use App\Models\Distribution;
 use App\Models\Membre;
 use App\Models\Tontine;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -17,11 +18,15 @@ class SignatureDistributionTest extends TestCase
     // Plus petit PNG valide (1x1 transparent).
     private const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
 
+    // En-tête JPEG suffisant pour la validation (photo de carte CIP).
+    public const JPEG = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2Q==';
+
     private Admin $admin;
 
     protected function setUp(): void
     {
         parent::setUp();
+        Storage::fake('local');
         $this->travelTo('2027-03-06 10:00:00');
         $this->admin = Admin::create([
             'nom' => 'Principal', 'telephone' => '97000000',
@@ -48,6 +53,7 @@ class SignatureDistributionTest extends TestCase
             'signature' => self::PNG, 'membre_npi' => '1234567890',
             'temoin_nom' => 'Afi Dossou', 'temoin_npi' => '0987654321', 'temoin_signature' => self::PNG,
             'temoin2_nom' => 'Koffi Dossou', 'temoin2_npi' => '1122334455', 'temoin2_signature' => self::PNG,
+            'cip_membre' => self::JPEG, 'cip_temoin' => self::JPEG, 'cip_temoin2' => self::JPEG,
         ], $extra));
     }
 
@@ -72,6 +78,8 @@ class SignatureDistributionTest extends TestCase
             ->assertJsonPath('note', 'Remis en espèces')
             ->assertJsonPath('recu', "Je soussigné Kossi Mensah, reconnait avoir ramassé en tranche. "
                 ."Je m'engage à respecter les articles 14 et 15 du règlement de l'association. "
+                ."J'accepte, ainsi que mes deux témoins, que la photo de nos cartes CIP soit conservée comme preuve de la remise "
+                ."jusqu'à un an après la fin de la tontine. "
                 .'Le présent document lui est délivré pour servir et valoir ce que de droit.')
             ->json('id');
 

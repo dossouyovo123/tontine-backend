@@ -4,6 +4,7 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Console\Scheduling\Schedule;
+use App\Console\Commands\PurgerCartesCip;
 use App\Console\Commands\SanctionnerRetardCotisation;
 use App\Console\Commands\PreleverMembres;
 
@@ -27,6 +28,11 @@ return Application::configure(basePath: dirname(__DIR__))
             ->timezone('Africa/Porto-Novo')
             ->withoutOverlapping()
             ->appendOutputTo(storage_path('logs/prelevements-auto.log'));
+
+        $schedule->command(PurgerCartesCip::class)
+            ->dailyAt('03:00')
+            ->timezone('Africa/Porto-Novo')
+            ->withoutOverlapping();
     })
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->statefulApi();

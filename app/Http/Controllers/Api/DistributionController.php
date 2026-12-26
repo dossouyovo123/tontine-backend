@@ -18,6 +18,8 @@ use App\Http\Controllers\Controller;
 use App\Models\{Distribution, Membre};
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Http\JsonResponse;
 
 class DistributionController extends Controller
@@ -124,6 +126,10 @@ public function soldes(): JsonResponse
             'temoin2_nom'       => 'required|string|max:255',
             'temoin2_npi'       => 'required|digits:10|different:membre_npi|different:temoin_npi',
             'temoin2_signature' => $this->regleSignature('La signature du second témoin est illisible.'),
+            // Photos des cartes CIP : le téléphone a déjà vérifié que le NPI lu correspond et que la carte n'est pas expirée.
+            'cip_membre'        => $this->regleCip(),
+            'cip_temoin'        => $this->regleCip(),
+            'cip_temoin2'       => $this->regleCip(),
         ], [
             'signature.required'        => 'La signature du membre est obligatoire.',
             'signature.starts_with'     => 'La signature du membre est illisible.',
@@ -141,11 +147,16 @@ public function soldes(): JsonResponse
             'temoin2_npi.different'      => 'Les deux témoins doivent être des personnes différentes.',
             'temoin2_signature.required' => 'La signature du second témoin est obligatoire.',
             'temoin2_signature.starts_with' => 'La signature du second témoin est illisible.',
+            'cip_membre.required'  => 'La photo de la carte CIP du membre est obligatoire.',
+            'cip_temoin.required'  => 'La photo de la carte CIP du premier témoin est obligatoire.',
+            'cip_temoin2.required' => 'La photo de la carte CIP du second témoin est obligatoire.',
         ]);
 
         $membre = Membre::with('tontine')->findOrFail($data['membre_id']);
         $data['recu'] = "Je soussigné {$membre->nom}, reconnait avoir ramassé en tranche. "
               . "Je m'engage à respecter les articles 14 et 15 du règlement de l'association. "
+              . "J'accepte, ainsi que mes deux témoins, que la photo de nos cartes CIP soit conservée comme preuve de la remise "
+              . "jusqu'à un an après la fin de la tontine. "
               . "Le présent document lui est délivré pour servir et valoir ce que de droit.";
         $data['signe_le']  = now();
         $data['remis_par'] = $request->user()->id;
@@ -157,13 +168,37 @@ public function soldes(): JsonResponse
             ], 422);
         }
 
-        $distribution = Distribution::create($data);
+        $photos = array_intersect_key($data, array_flip(Distribution::CARTES_CIP));
+        $distribution = DB::transaction(function () use ($data, $photos) {
+            $distribution = Distribution::create(array_diff_key($data, $photos));
+            foreach ($photos as $champ => $photo) {
+                $chemin = "cip/{$distribution->id}/" . substr($champ, 4) . '.jpg';
+                if (! Storage::disk('local')->put($chemin, base64_decode(substr($photo, 23)))) {
+                    throw new \RuntimeException("Could not store $chemin");
+                }
+                $distribution->$champ = $chemin;
+            }
+            $distribution->save();
+
+            return $distribution;
+        });
         $distribution->load(['membre' => fn($q) => $q->withTrashed()->with('tontine')]);
 
         return response()->json($this->formatDistribution($distribution), 201);
     }
 
     /** Signature dessinée sur le téléphone : PNG en base64, ~300 Ko au plus (GD absent, on vérifie l'en-tête PNG). */
+    private function regleCip(): array
+    {
+        return ['required', 'string', 'max:2000000', 'starts_with:data:image/jpeg;base64,',
+            function ($attribute, $value, $fail) {
+                $jpeg = base64_decode(substr($value, 23), true);
+                if ($jpeg === false || ! str_starts_with($jpeg, "\xFF\xD8\xFF")) {
+                    $fail('La photo de la carte CIP est illisible.');
+                }
+            }];
+    }
+
     private function regleSignature(string $illisible): array
     {
         return ['required', 'string', 'max:400000', 'starts_with:data:image/png;base64,',
@@ -213,10 +248,20 @@ public function update(Request $request, Distribution $distribution): JsonRespon
     return response()->json($this->formatDistribution($distribution));
 }
     // ── GET /distributions/{id} ────────────────────────────────
-    public function show(Distribution $distribution): JsonResponse
+    public function show(Request $request, Distribution $distribution): JsonResponse
     {
         $distribution->load(['membre' => fn($q) => $q->withTrashed()->with('tontine')]);
-        return response()->json($this->formatDistribution($distribution) + ['signature' => $distribution->signature, 'temoin_signature' => $distribution->temoin_signature, 'temoin2_signature' => $distribution->temoin2_signature]);
+        $recu = $this->formatDistribution($distribution) + ['signature' => $distribution->signature, 'temoin_signature' => $distribution->temoin_signature, 'temoin2_signature' => $distribution->temoin2_signature];
+        // Cartes CIP : réservées à l'admin principal.
+        if ($request->user()->estPrincipal() && $distribution->cip_membre) {
+            $recu['cip'] = [];
+            foreach (Distribution::CARTES_CIP as $champ) {
+                $fichier = $distribution->$champ ? Storage::disk('local')->get($distribution->$champ) : null;
+                $recu['cip'][substr($champ, 4)] = $fichier ? 'data:image/jpeg;base64,' . base64_encode($fichier) : null;
+            }
+        }
+
+        return response()->json($recu);
     }
 
     // ── DELETE /distributions/{id} ─────────────────────────────
