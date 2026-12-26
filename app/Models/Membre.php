@@ -18,10 +18,11 @@ class Membre extends Model
     protected $fillable = [
         'num_registre', 'nom', 'telephone', 'adresse',
         'profession', 'is_active', 'a_abandonne', 'date_inscription',
-        'tontine_id', 'cree_par', 'frequence',
+        'tontine_id', 'cree_par', 'frequence', 'abandonne_le',
     ];
 
     protected $casts = [
+        'abandonne_le' => 'datetime',
         'is_active'        => 'boolean',
         'a_abandonne'      => 'boolean',
         'date_inscription' => 'date',

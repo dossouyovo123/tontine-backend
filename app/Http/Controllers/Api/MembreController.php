@@ -7,7 +7,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Membre;
-use App\Services\{TontineCalcService, CotisationService, SanctionsRetard, Versement};
+use App\Services\{TontineCalcService, CotisationService, ReglementAbandon, SanctionsRetard, Versement};
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
@@ -148,6 +148,7 @@ class MembreController extends Controller
             'perd_argent'      => $membre->perd_argent_si_abandon,
             'semaine_courante' => $this->calc->semaineCourante(),
             'prelevement'      => $this->prelevementDuCycle($membre),
+            'reglement_abandon' => app(ReglementAbandon::class)->calculer($membre),
         ]);
     }
 
@@ -204,13 +205,14 @@ public function update(Request $request, Membre $membre): JsonResponse
             return response()->json(['message' => 'Déjà marqué abandonné.'], 422);
         }
 
-        $membre->update(['a_abandonne' => true, 'is_active' => false]);
+        $membre->update(['a_abandonne' => true, 'is_active' => false, 'abandonne_le' => now()]);
         app(SanctionsRetard::class)->apresAbandon($membre);
         $membre->refresh();
 
         return response()->json([
             'membre'              => $this->formatMembre($membre),
             'perd_argent'         => $membre->perd_argent_si_abandon,
+            'reglement'           => app(ReglementAbandon::class)->calculer($membre),
             'total_cotise'        => $membre->total_cotise_cfa,
             'seuil_abandonnement' => TontineCalcService::SEUIL_ABANDON,
             'message'             => $membre->perd_argent_si_abandon
@@ -224,7 +226,7 @@ public function update(Request $request, Membre $membre): JsonResponse
     // ──────────────────────────────────────────────────────────
     public function reactiver(Membre $membre): JsonResponse
     {
-        $membre->update(['a_abandonne' => false, 'is_active' => true]);
+        $membre->update(['a_abandonne' => false, 'is_active' => true, 'abandonne_le' => null]);
 
         // Génère les semaines manquantes maintenant qu'il est réactivé
         // (sans filtre is_active — le membre vient d'être mis à jour)
