@@ -35,10 +35,14 @@ class SanctionsReglementTest extends TestCase
             ->assertCreated()->json('montant');
     }
 
-    public function test_les_montants_suivent_le_reglement(): void
+    public function test_seul_le_livret_perdu_se_sanctionne_a_la_main(): void
     {
-        $this->assertSame(300, $this->sanctionner('retard_cotisation'));
-        $this->assertSame(500, $this->sanctionner('absence_non_justifiee'));
+        // Les retards sont sanctionnés automatiquement ; le chef ne garde que le livret perdu en manuel.
         $this->assertSame(2000, $this->sanctionner('livret_perdu'));
+
+        foreach (['retard_cotisation', 'absence_non_justifiee', 'retard_reunion', 'non_respect_statuts', 'autre'] as $motif) {
+            $this->postJson('/api/v1/sanctions', ['membre_id' => $this->membre->id, 'motif' => $motif])
+                ->assertStatus(422)->assertJsonValidationErrors('motif');
+        }
     }
 }

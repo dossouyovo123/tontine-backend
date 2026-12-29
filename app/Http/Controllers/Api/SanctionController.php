@@ -32,7 +32,8 @@ class SanctionController extends Controller
     {
         $data = $request->validate([
             'membre_id'     => 'required|exists:membres,id',
-            'motif'         => 'required|in:retard_reunion,absence_non_justifiee,retard_cotisation,non_respect_statuts,livret_perdu,autre',
+            // Les retards sont sanctionnés automatiquement ; seul le livret perdu se saisit à la main (décision du chef, 2026-12-29).
+            'motif'         => 'required|in:livret_perdu',
             'date_sanction' => 'sometimes|date',
             'notes'         => 'nullable|string',
         ]);
