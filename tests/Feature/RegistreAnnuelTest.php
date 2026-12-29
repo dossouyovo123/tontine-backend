@@ -82,11 +82,16 @@ class RegistreAnnuelTest extends TestCase
 
     public function test_le_nom_d_un_ancien_membre_renvoie_vers_la_reinscription(): void
     {
-        $this->ancien(1, 'Afi');
+        $afi = $this->ancien(1, 'Afi');
 
         $this->postJson('/api/v1/membres', [
-            'nom' => 'afi', 'telephone' => '97', 'profession' => 'X', 'tontine_id' => $this->tontine->id,
-        ])->assertStatus(422)->assertJsonPath('errors.nom.0', 'Ce membre existe déjà : réinscrivez-le depuis sa fiche.');
+            'nom' => 'afi', 'telephone' => '97', 'profession' => 'X', 'montant_libre' => 1234,
+        ])->assertStatus(422)
+            ->assertJsonPath('errors.nom.0', 'Ce membre existe déjà : réinscrivez-le depuis sa fiche.')
+            ->assertJsonPath('membre_existant.id', $afi->id)
+            ->assertJsonPath('membre_existant.peut_reinscrire', true);
+
+        $this->assertDatabaseMissing('tontines', ['montant' => 1234]);
     }
 
     public function test_en_2027_un_membre_non_reinscrit_ne_compte_plus(): void

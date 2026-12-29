@@ -82,17 +82,19 @@ class MembreController extends Controller
         'montant_libre' => 'sometimes|integer|min:100|max:10000000',
         'frequence'  => 'sometimes|in:hebdo,mensuel',
     ]);
-    $data = $this->avecTontine($data);
 
     // ── Vérification doublon par nom (insensible à la casse) ──
-    $existe = Membre::whereRaw('LOWER(nom) = ?', [mb_strtolower($data['nom'])])->exists();
+    // Le membre trouvé est renvoyé pour que l'app propose de le réinscrire.
+    $existant = Membre::whereRaw('LOWER(nom) = ?', [mb_strtolower($data['nom'])])->first();
 
-    if ($existe) {
+    if ($existant) {
         return response()->json([
-            'message' => 'Ce membre existe déjà : réinscrivez-le depuis sa fiche.',
-            'errors'  => ['nom' => ['Ce membre existe déjà : réinscrivez-le depuis sa fiche.']],
+            'message'         => 'Ce membre existe déjà : réinscrivez-le depuis sa fiche.',
+            'errors'          => ['nom' => ['Ce membre existe déjà : réinscrivez-le depuis sa fiche.']],
+            'membre_existant' => $this->formatMembre($existant->load('tontine')),
         ], 422);
     }
+    $data = $this->avecTontine($data);
 
     $data['annee_registre']   = $this->calc->anneeRegistre();
     $data['num_registre']     = MembreRegistre::prochainNumero($data['annee_registre']);
