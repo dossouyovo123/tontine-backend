@@ -79,6 +79,7 @@ class PrelevementPremierPaiementTest extends TestCase
         $this->travelTo('2026-12-26 10:00:00');
 
         $membre = $this->membre(1700);
+        $membre->update(['date_inscription' => '2026-01-03']);
         $membre->registres()->create(['annee' => 2026, 'num_registre' => $membre->num_registre]);
         $this->encaisser($membre, 52, 2026)->assertCreated()->assertJsonPath('prelevement.montant', 1700);
 

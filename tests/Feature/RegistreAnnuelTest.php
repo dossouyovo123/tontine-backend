@@ -105,7 +105,12 @@ class RegistreAnnuelTest extends TestCase
             'nom' => 'Nouveau', 'telephone' => '97', 'profession' => 'X', 'tontine_id' => $this->tontine->id,
         ])->assertCreated()->json('id');
 
-        $this->assertSame(0, Cotisation::where('membre_id', $id)->where('annee', 2026)->where('statut', 'paye')->count());
-        $this->getJson("/api/v1/membres/$id")->assertOk()->assertJsonPath('membre.annee_registre', 2027);
+        $fiche = $this->getJson("/api/v1/membres/$id")->assertOk()
+            ->assertJsonPath('membre.annee_registre', 2027)
+            ->assertJsonPath('membre.solde.annee', 2027);
+
+        // Rien de dû en 2026 : aucune semaine générée, même pas la 52.
+        $this->assertSame(0, Cotisation::where('membre_id', $id)->where('annee', 2026)->count());
+        $this->assertSame([], $fiche->json('membre.cotisations'));
     }
 }

@@ -27,11 +27,19 @@ return new class extends Migration
             $table->unsignedSmallInteger('annee_registre')->nullable()->after('num_registre');
         });
 
+        $calc = app(\App\Services\TontineCalcService::class);
+        $suivants = [];
         foreach (DB::table('membres')->orderBy('id')->get() as $m) {
             $annee = $m->date_inscription ? (int) substr($m->date_inscription, 0, 4) : 2026;
-            DB::table('membres')->where('id', $m->id)->update(['annee_registre' => $annee]);
+            $num = $m->num_registre;
+            // Inscrit après le samedi de la semaine 52 : il appartient déjà au registre suivant, numéroté depuis 1.
+            if ($m->date_inscription && substr($m->date_inscription, 0, 10) > $calc->dateSamedi(52, $annee)->toDateString()) {
+                $annee++;
+                $num = $suivants[$annee] = ($suivants[$annee] ?? 0) + 1;
+            }
+            DB::table('membres')->where('id', $m->id)->update(['annee_registre' => $annee, 'num_registre' => $num]);
             DB::table('membre_registres')->insert([
-                'membre_id' => $m->id, 'annee' => $annee, 'num_registre' => $m->num_registre,
+                'membre_id' => $m->id, 'annee' => $annee, 'num_registre' => $num,
                 'tontine_id' => $m->tontine_id, 'date_inscription' => $m->date_inscription,
                 'created_at' => now(), 'updated_at' => now(),
             ]);

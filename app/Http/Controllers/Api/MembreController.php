@@ -118,7 +118,7 @@ class MembreController extends Controller
 
         $membre->load([
             'tontine',   // ← NOUVEAU
-            'cotisations'   => fn($q) => $q->where('annee', now()->year)->orderBy('num_semaine', 'desc'),
+            'cotisations'   => fn($q) => $q->where('annee', $membre->anneeCycle())->orderBy('num_semaine', 'desc'),
             'sanctions'     => fn($q) => $q->orderBy('date_sanction', 'desc'),
             'distributions' => fn($q) => $q->orderBy('date_distribution', 'desc'),
             'complements',
@@ -172,7 +172,7 @@ class MembreController extends Controller
 
     private function prelevementDuCycle(Membre $membre): ?array
     {
-        $b = $membre->benefices()->where('annee', now()->year)->first();
+        $b = $membre->benefices()->where('annee', $membre->anneeCycle())->first();
 
         return $b ? [
             'montant' => (int) $b->montant_benefice,

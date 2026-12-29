@@ -99,10 +99,16 @@ class Membre extends Model
         return $this->tontine?->montant ?? \App\Services\TontineCalcService::MONTANT_HEBDO;
     }
 
+    /** Année de tontine à afficher : celle du calendrier, ou déjà la suivante pour un membre inscrit fin décembre. */
+    public function anneeCycle(): int
+    {
+        return max((int) now()->year, (int) ($this->annee_registre ?? 0));
+    }
+
     public function getSemainesCotiseesAttribute(): int
     {
         return $this->cotisations()
-            ->where('annee', (int) date('Y'))
+            ->where('annee', $this->anneeCycle())
             ->where('statut', 'paye')
             ->count();
     }
@@ -192,7 +198,7 @@ class Membre extends Model
      */
     public function soldeDuCycle(?int $annee = null): array
     {
-        $annee ??= (int) now()->year;
+        $annee ??= $this->anneeCycle();
         $cotise = (int) $this->cotisations()->where('annee', $annee)->whereIn('statut', ['paye', 'partiel'])->sum('montant');
         $preleve = (int) $this->benefices()->where('annee', $annee)->sum('montant_benefice');
         $recu = (int) $this->distributions()->whereYear('date_distribution', $annee)->sum('montant');

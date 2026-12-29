@@ -24,6 +24,9 @@ class Versement
         }
 
         $debut = $this->semaineInscription($membre, $annee);
+        if ($debut > self::DERNIERE_SEMAINE) {
+            return [];
+        }
 
         return [
             ...($debut < $semaine ? range($debut, $semaine - 1) : []),
@@ -63,6 +66,7 @@ class Versement
 
         $jours = (int) $premier->diffInDays($inscription);
 
-        return min(self::DERNIERE_SEMAINE, intdiv($jours + 6, 7) + 1);
+        // Inscrit après le samedi de la semaine 52 : il ne doit rien cette année (53 = aucune semaine).
+        return min(self::DERNIERE_SEMAINE + 1, intdiv($jours + 6, 7) + 1);
     }
 }
