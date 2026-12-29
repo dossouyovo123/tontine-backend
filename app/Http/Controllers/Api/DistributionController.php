@@ -60,9 +60,9 @@ public function soldes(Request $request): JsonResponse
         ->with(['tontine', 'registres' => fn ($r) => $r->where('annee', $annee)])
         ->get()
         ->map(function ($m) use ($annee) {
-            $totalCotise   = $m->total_cotise_cfa;
-            $totalDistrib  = $m->total_distributions_recues;
             $solde         = $m->soldeDuCycle($annee);
+            $totalCotise   = $solde['cotise'];
+            $totalDistrib  = $solde['recu'];
 
             return [
                 'id'                          => $m->id,
@@ -72,9 +72,8 @@ public function soldes(Request $request): JsonResponse
                 'profession'                  => $m->profession ?? '',
                 'semaines_cotisees'           => $m->semaines_cotisees,
                 'total_cotise_cfa'            => $totalCotise,
-                'total_preleve'               => $m->total_preleve,
+                'total_preleve'               => $solde['preleve'],
                 'total_distributions_recues'  => $totalDistrib,
-                'total_preleve'               => $m->total_preleve,
                 'solde'                       => $solde,
                 'du_vers_tontine'             => max(0, -$solde['net']),
                 'credit_vers_membre'          => max(0, $solde['net']),

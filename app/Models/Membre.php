@@ -115,10 +115,9 @@ class Membre extends Model
 
     public function getTotalCotiseCfaAttribute(): int
     {
-        // L'argent d'une semaine partielle est bien en caisse, même si la semaine ne compte pas.
-        return (int) $this->cotisations()
-            ->whereIn('statut', ['paye', 'partiel'])
-            ->sum('montant');
+        // Argent de l'année, partiels compris : un réinscrit repart de zéro.
+        return (int) $this->cotisations()->where('annee', $this->anneeCycle())
+            ->whereIn('statut', ['paye', 'partiel'])->sum('montant');
     }
 
     public function getEstEligibleMotoAttribute(): bool
@@ -144,7 +143,7 @@ class Membre extends Model
      */
     public function getTotalDistributionsRecuesAttribute(): int
     {
-        return (int) $this->distributions()->sum('montant');
+        return (int) $this->distributions()->whereYear('date_distribution', $this->anneeCycle())->sum('montant');
     }
 
     // ── Accessors dû / crédit ──────────────────────────────────
@@ -208,7 +207,7 @@ class Membre extends Model
 
     public function getTotalPreleveAttribute(): int
     {
-        return (int) $this->benefices()->sum('montant_benefice');
+        return (int) $this->benefices()->where('annee', $this->anneeCycle())->sum('montant_benefice');
     }
 
     /**

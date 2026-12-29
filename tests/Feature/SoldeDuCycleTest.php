@@ -75,4 +75,18 @@ class SoldeDuCycleTest extends TestCase
             ->assertJsonPath('membre.credit_vers_membre', 10000)
             ->assertJsonPath('membre.du_vers_tontine', 0);
     }
+
+    public function test_les_cumuls_du_membre_ne_reprennent_pas_l_annee_passee(): void
+    {
+        $this->getJson("/api/v1/membres/{$this->membre->id}")->assertOk()
+            ->assertJsonPath('membre.total_cotise_cfa', 20000)
+            ->assertJsonPath('membre.total_preleve', 10000)
+            ->assertJsonPath('membre.total_distributions_recues', 0);
+
+        $this->getJson('/api/v1/membres?annee=2027')->assertOk()->assertJsonPath('data.0.total_cotise_cfa', 20000);
+
+        $this->getJson('/api/v1/distributions/soldes?annee=2026')->assertOk()
+            ->assertJsonPath('membres.0.total_cotise_cfa', 520000)
+            ->assertJsonPath('membres.0.total_distributions_recues', 510000);
+    }
 }
