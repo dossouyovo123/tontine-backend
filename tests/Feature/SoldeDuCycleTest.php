@@ -37,7 +37,8 @@ class SoldeDuCycleTest extends TestCase
         Benefice::create(['membre_id' => $this->membre->id, 'annee' => 2026, 'total_cotise' => 520000, 'montant_benefice' => 10000, 'date_prelevement' => '2026-12-26']);
         Distribution::create(['membre_id' => $this->membre->id, 'montant' => 510000, 'date_distribution' => '2026-12-20']);
 
-        // 2027 : 2 semaines payées, prélevé au premier paiement, rien reçu.
+        // 2027 : réinscrit, 2 semaines payées, prélevé au premier paiement, rien reçu.
+        $this->membre->registres()->create(['annee' => 2027, 'num_registre' => 1]);
         $this->cotiser(2027, 20000);
         Benefice::create(['membre_id' => $this->membre->id, 'annee' => 2027, 'total_cotise' => 10000, 'montant_benefice' => 10000, 'date_prelevement' => '2027-01-02']);
     }

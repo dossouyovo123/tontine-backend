@@ -41,6 +41,7 @@ class SanctionnerRetardCotisation extends Command
         // 1. Membres actifs
         $membres = Membre::where('is_active', true)
             ->where('a_abandonne', false)
+            ->inscritsEn($annee) // un membre non réinscrit cette année n'est pas sanctionné
             ->pluck('id');
 
         if ($membres->isEmpty()) {

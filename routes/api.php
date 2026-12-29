@@ -51,6 +51,8 @@ Route::prefix('v1')->group(function () {
             Route::get ('membres/{membre}/pdf',         [MembreController::class,     'exportPdf']);
             Route::get ('membres/{membre}/cotisations', [CotisationController::class, 'parMembre']);
             Route::apiResource('membres', MembreController::class)->only(['index', 'show', 'store']);
+            // Comme l'inscription, la réinscription est ouverte aux admins secondaires.
+            Route::post('membres/{membre}/reinscrire', [MembreController::class, 'reinscrire']);
 
             Route::prefix('cotisations')->group(function () {
                 Route::post('encaisser',            [CotisationController::class, 'encaisser']);

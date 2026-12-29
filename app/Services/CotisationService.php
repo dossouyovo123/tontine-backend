@@ -42,8 +42,7 @@ class CotisationService
             } else {
                 // ── Tous les membres actifs ────────────────────────────
                 $membres = Membre::withoutTrashed()
-                    ->where('is_active', true)
-                    ->where('a_abandonne', false)
+                    ->actifs()
                     ->get(['id', 'date_inscription']);
             }
 

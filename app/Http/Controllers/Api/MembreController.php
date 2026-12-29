@@ -7,10 +7,13 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Membre;
+use App\Models\MembreRegistre;
+use App\Models\Tontine;
 use App\Services\{TontineCalcService, CotisationService, ReglementAbandon, SanctionsRetard, Versement};
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\DB;
 
 class MembreController extends Controller
 {
@@ -26,6 +29,15 @@ class MembreController extends Controller
     {
         $query = Membre::withCount(['cotisations', 'sanctions', 'distributions']);
 
+        // ?annee=2026 : le registre de cette année, avec les numéros qu'on y portait.
+        $annee = $request->filled('annee') ? (int) $request->annee : null;
+        if ($annee) {
+            $query->inscritsEn($annee)->with(['registres' => fn ($r) => $r->where('annee', $annee)]);
+        } else {
+            // Par défaut : les membres de l'année en cours (et ceux déjà réinscrits pour la suivante).
+            $query->where('annee_registre', '>=', now()->year);
+        }
+
         if ($request->filter === 'actifs')     $query->actifs();
         if ($request->filter === 'abandonnes') $query->abandonnes();
 
@@ -39,9 +51,12 @@ class MembreController extends Controller
 
         $perPage   = min((int) ($request->per_page ?? 200), 500); // max 500
         $paginated = $query->orderBy('num_registre')->paginate($perPage);
-        $paginated->getCollection()->transform(fn($m) => $this->formatMembre($m));
+        $paginated->getCollection()->transform(fn($m) => $this->formatMembre($m, $annee));
+        if ($annee) {
+            $paginated->setCollection($paginated->getCollection()->sortBy('num_registre')->values());
+        }
 
-        return response()->json($paginated);
+        return response()->json($paginated->toArray() + ['annee_registre' => $this->calc->anneeRegistre()]);
     }
 
     // ──────────────────────────────────────────────────────────
@@ -63,21 +78,24 @@ class MembreController extends Controller
         'telephone'  => 'required|string',
         'adresse'    => 'nullable|string',
         'profession' => 'required|string',
-        'tontine_id' => 'required|exists:tontines,id',
+        'tontine_id' => 'required_without:montant_libre|exists:tontines,id',
+        'montant_libre' => 'sometimes|integer|min:100|max:10000000',
         'frequence'  => 'sometimes|in:hebdo,mensuel',
     ]);
+    $data = $this->avecTontine($data);
 
     // ── Vérification doublon par nom (insensible à la casse) ──
-    $existe = Membre::whereRaw('LOWER(nom) = ?', [strtolower($data['nom'])])->exists();
+    $existe = Membre::whereRaw('LOWER(nom) = ?', [mb_strtolower($data['nom'])])->exists();
 
     if ($existe) {
         return response()->json([
-            'message' => 'Un membre avec ce nom existe déjà.',
-            'errors'  => ['nom' => ['Ce nom est déjà enregistré.']],
+            'message' => 'Ce membre existe déjà : réinscrivez-le depuis sa fiche.',
+            'errors'  => ['nom' => ['Ce membre existe déjà : réinscrivez-le depuis sa fiche.']],
         ], 422);
     }
 
-    $data['num_registre']     = (Membre::withTrashed()->max('num_registre') ?? 0) + 1;
+    $data['annee_registre']   = $this->calc->anneeRegistre();
+    $data['num_registre']     = MembreRegistre::prochainNumero($data['annee_registre']);
     $data['date_inscription'] = now()->toDateString();
     $data['is_active']        = true;
     $data['a_abandonne']      = false;
@@ -175,10 +193,11 @@ public function update(Request $request, Membre $membre): JsonResponse
         'profession' => 'sometimes|string',
         'is_active'  => 'sometimes|boolean',
         'tontine_id' => 'sometimes|exists:tontines,id', // ← AJOUT
+        'montant_libre' => 'sometimes|integer|min:100|max:10000000',
         'frequence'  => 'sometimes|in:hebdo,mensuel',
     ]);
 
-    $membre->update($data);
+    $membre->update($this->avecTontine($data));
 
     // Recharge la tontine si elle a changé
     $membre->fresh()->load('tontine');
@@ -299,14 +318,66 @@ public function update(Request $request, Membre $membre): JsonResponse
        return $pdf->download($filename);
     }
 
+    /** POST /membres/{membre}/reinscrire : un ancien membre entre au registre de la nouvelle année, sa fiche et son historique gardés. */
+    public function reinscrire(Request $request, Membre $membre): JsonResponse
+    {
+        $data = $request->validate([
+            'tontine_id'    => 'sometimes|exists:tontines,id',
+            'montant_libre' => 'sometimes|integer|min:100|max:10000000',
+            'frequence'     => 'sometimes|in:hebdo,mensuel',
+        ]);
+        $annee = $this->calc->anneeRegistre();
+
+        if ($membre->a_abandonne) {
+            return response()->json(['message' => 'Ce membre a abandonné : il ne peut pas être réinscrit.'], 422);
+        }
+        if ($membre->annee_registre >= $annee) {
+            return response()->json(['message' => "Ce membre est déjà inscrit pour $annee."], 422);
+        }
+
+        DB::transaction(function () use ($membre, $data, $annee) {
+            $membre->fill($this->avecTontine($data) + [
+                'annee_registre'   => $annee,
+                'num_registre'     => MembreRegistre::prochainNumero($annee),
+                'date_inscription' => now()->toDateString(),
+                'is_active'        => true,
+            ])->save();
+            $membre->registres()->create([
+                'annee' => $annee, 'num_registre' => $membre->num_registre,
+                'tontine_id' => $membre->tontine_id, 'date_inscription' => $membre->date_inscription,
+            ]);
+        });
+
+        return response()->json($this->formatMembre($membre->fresh()->load('tontine')));
+    }
+
+    /** Montant saisi à la main : on reprend la tontine de ce montant, ou on en crée une hors de la liste. */
+    private function avecTontine(array $data): array
+    {
+        if (isset($data['montant_libre'])) {
+            $montant = (int) $data['montant_libre'];
+            $tontine = Tontine::where('montant', $montant)->orderByDesc('is_active')->first()
+                ?? Tontine::create([
+                    'montant' => $montant, 'nom' => 'Montant libre ' . number_format($montant, 0, ',', ' ') . ' F',
+                    'categorie' => 'petits', 'is_active' => false,
+                ]);
+            $data['tontine_id'] = $tontine->id;
+        }
+        unset($data['montant_libre']);
+
+        return $data;
+    }
+
     // ──────────────────────────────────────────────────────────
     // Helper : format uniforme pour Flutter (dates en dd/MM/yyyy)
     // ──────────────────────────────────────────────────────────
-  private function formatMembre(Membre $m): array
+  private function formatMembre(Membre $m, ?int $annee = null): array
 {
     return [
         'id'                          => $m->id,
-        'num_registre'                => $m->num_registre,
+        'num_registre'                => $annee ? ($m->registres->first()?->num_registre ?? $m->num_registre) : $m->num_registre,
+        'annee_registre'              => (int) $m->annee_registre,
+        'peut_reinscrire'             => ! $m->a_abandonne && $m->annee_registre < $this->calc->anneeRegistre(),
         'nom'                         => $m->nom,
         'telephone'                   => $m->telephone ?? '',
         'adresse'                     => $m->adresse   ?? '',

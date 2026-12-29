@@ -78,14 +78,18 @@ class PrelevementPremierPaiementTest extends TestCase
     {
         $this->travelTo('2026-12-26 10:00:00');
 
-        $this->encaisser($this->membre(1700), 52, 2026)->assertCreated()->assertJsonPath('prelevement.montant', 1700);
+        $membre = $this->membre(1700);
+        $membre->registres()->create(['annee' => 2026, 'num_registre' => $membre->num_registre]);
+        $this->encaisser($membre, 52, 2026)->assertCreated()->assertJsonPath('prelevement.montant', 1700);
 
         $this->assertSame(2026, Benefice::sole()->annee);
     }
 
     public function test_pas_de_prelevement_automatique_avant_2026(): void
     {
-        $this->encaisser($this->membre(), 50, 2025)->assertCreated()->assertJsonPath('prelevement', null);
+        $membre = $this->membre();
+        $membre->registres()->create(['annee' => 2025, 'num_registre' => $membre->num_registre]);
+        $this->encaisser($membre, 50, 2025)->assertCreated()->assertJsonPath('prelevement', null);
 
         $this->assertSame(0, Benefice::count());
     }

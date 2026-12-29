@@ -49,6 +49,14 @@ class TontineCalcService
      * Date réelle du samedi correspondant à la semaine N.
      * Semaine 1 = premier samedi de janvier.
      */
+    /** Année du registre où l'on inscrit aujourd'hui : après la semaine 52, c'est déjà celui de l'année suivante. */
+    public function anneeRegistre(): int
+    {
+        $annee = (int) now()->year;
+
+        return now()->gt($this->dateSamedi(self::TOTAL_SEMAINES, $annee)->endOfDay()) ? $annee + 1 : $annee;
+    }
+
     public function dateSamedi(int $semaine, int $annee = null): Carbon
     {
         return $this->premierSamediJanvier($annee)

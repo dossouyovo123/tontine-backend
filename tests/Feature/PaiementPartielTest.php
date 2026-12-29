@@ -109,6 +109,7 @@ class PaiementPartielTest extends TestCase
     {
         Sanctum::actingAs($this->admin());
         $membre = $this->membre();
+        $membre->registres()->create(['annee' => 2025, 'num_registre' => $membre->num_registre]);
         $paye = fn (int $montant) => $this->postJson('/api/v1/cotisations/encaisser', [
             'membre_id' => $membre->id, 'num_semaine' => 50, 'annee' => 2025, 'montant' => $montant,
         ]);

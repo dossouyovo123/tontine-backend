@@ -59,6 +59,7 @@ class CotisationController extends Controller
         $membres = Membre::with('tontine')
             ->where('is_active', true)
             ->where('a_abandonne', false)
+            ->inscritsEn($annee)
             ->get();
 
         // Indexer les cotisations par membre_id pour un accès O(1)
@@ -145,6 +146,9 @@ public function encaisser(Request $request): JsonResponse
     $annee   = (int) ($data['annee'] ?? now()->year);
     $semaine = (int) $data['num_semaine'];
     $membre  = Membre::with('tontine')->findOrFail($data['membre_id']);
+    if (! $membre->estInscritEn($annee)) {
+        return response()->json(['message' => "Ce membre n'est pas inscrit pour $annee : réinscrivez-le d'abord."], 422);
+    }
     $mise    = $membre->montant_cotisation;
     $admin   = $request->user();
     $ordre   = $this->versement->ordre($membre, $annee, $semaine);

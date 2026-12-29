@@ -16,7 +16,7 @@ class Membre extends Model
     use SoftDeletes;
 
     protected $fillable = [
-        'num_registre', 'nom', 'telephone', 'adresse',
+        'num_registre', 'annee_registre', 'nom', 'telephone', 'adresse',
         'profession', 'is_active', 'a_abandonne', 'date_inscription',
         'tontine_id', 'cree_par', 'frequence', 'abandonne_le',
     ];
@@ -43,6 +43,23 @@ class Membre extends Model
         'solde_net',
         'a_termine_tontine',
     ];
+
+    protected static function booted(): void
+    {
+        static::creating(function (Membre $m) {
+            $m->annee_registre ??= $m->date_inscription ? (int) \Carbon\Carbon::parse($m->date_inscription)->year : (int) now()->year;
+        });
+        // Toute inscription laisse sa trace dans le registre de l'année.
+        static::created(fn (Membre $m) => $m->registres()->create([
+            'annee' => $m->annee_registre, 'num_registre' => $m->num_registre,
+            'tontine_id' => $m->tontine_id, 'date_inscription' => $m->date_inscription,
+        ]));
+    }
+
+    public function registres(): HasMany
+    {
+        return $this->hasMany(MembreRegistre::class);
+    }
 
     // ── Relations ─────────────────────────────────────────────
     public function cotisations(): HasMany
@@ -219,9 +236,20 @@ class Membre extends Model
     }
 
     // ── Scopes ────────────────────────────────────────────────
+    /** Actifs et inscrits au registre de l'année en cours : un membre non réinscrit ne compte plus. */
     public function scopeActifs($q)
     {
-        return $q->where('is_active', true)->where('a_abandonne', false);
+        return $q->where('is_active', true)->where('a_abandonne', false)->inscritsEn((int) now()->year);
+    }
+
+    public function scopeInscritsEn($q, int $annee)
+    {
+        return $q->whereHas('registres', fn ($r) => $r->where('annee', $annee));
+    }
+
+    public function estInscritEn(int $annee): bool
+    {
+        return $this->registres()->where('annee', $annee)->exists();
     }
 
     public function scopeAbandonnes($q)

@@ -55,8 +55,9 @@ public function soldes(Request $request): JsonResponse
 {
     // Une tontine annuelle se règle à part : soldes de l'année demandée (en cours par défaut).
     $annee = (int) ($request->validate(['annee' => 'sometimes|integer|min:2020|max:2100'])['annee'] ?? now()->year);
-    $membres = Membre::actifs()
-        ->with('tontine')
+    // Membres du registre de cette année (un membre non réinscrit n'appartient pas à la tontine suivante).
+    $membres = Membre::where('is_active', true)->where('a_abandonne', false)->inscritsEn($annee)
+        ->with(['tontine', 'registres' => fn ($r) => $r->where('annee', $annee)])
         ->get()
         ->map(function ($m) use ($annee) {
             $totalCotise   = $m->total_cotise_cfa;
@@ -65,7 +66,7 @@ public function soldes(Request $request): JsonResponse
 
             return [
                 'id'                          => $m->id,
-                'num_registre'                => $m->num_registre,
+                'num_registre'                => $m->registres->first()?->num_registre ?? $m->num_registre,
                 'nom'                         => $m->nom,
                 'telephone'                   => $m->telephone ?? '',
                 'profession'                  => $m->profession ?? '',

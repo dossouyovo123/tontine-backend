@@ -30,6 +30,7 @@ class PreleverMembres extends Command
             ->where('is_active', true)
             ->where('a_abandonne', false)
             ->whereNotNull('tontine_id')
+            ->inscritsEn($annee)
             ->whereDoesntHave('benefices', fn ($q) => $q->where('annee', $annee))
             ->withCount(['cotisations as semaines_payees' => fn ($q) => $q
                 ->where('annee', $annee)->where('statut', 'paye')])
