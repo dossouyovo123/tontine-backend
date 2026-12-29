@@ -120,18 +120,19 @@ public function soldes(Request $request): JsonResponse
             'note'              => 'nullable|string|max:500',
             // Signature du membre dessinée sur le téléphone (PNG en base64, ~300 Ko au plus).
             'signature'         => $this->regleSignature('La signature du membre est illisible.'),
-            // Deux témoins (règlement, art. 9) répondent de la remise en cas de décès ou de litige.
+            // Les témoins répondent de la remise en cas de décès ou de litige ; un seul suffit (décision du chef, 2026-12-29).
             'membre_npi'        => 'required|digits:10',
             'temoin_nom'        => 'required|string|max:255',
             'temoin_npi'        => 'required|digits:10|different:membre_npi',
             'temoin_signature'  => $this->regleSignature('La signature du témoin est illisible.'),
-            'temoin2_nom'       => 'required|string|max:255',
-            'temoin2_npi'       => 'required|digits:10|different:membre_npi|different:temoin_npi',
-            'temoin2_signature' => $this->regleSignature('La signature du second témoin est illisible.'),
+            // Second témoin facultatif, mais complet dès qu'on l'a commencé.
+            'temoin2_nom'       => 'nullable|required_with:temoin2_npi,temoin2_signature,cip_temoin2|string|max:255',
+            'temoin2_npi'       => 'nullable|required_with:temoin2_nom,temoin2_signature,cip_temoin2|digits:10|different:membre_npi|different:temoin_npi',
+            'temoin2_signature' => $this->regleSignature('La signature du second témoin est illisible.', 'temoin2_nom,temoin2_npi,cip_temoin2'),
             // Photos des cartes CIP : le téléphone a déjà vérifié que le NPI lu correspond et que la carte n'est pas expirée.
             'cip_membre'        => $this->regleCip(),
             'cip_temoin'        => $this->regleCip(),
-            'cip_temoin2'       => $this->regleCip(),
+            'cip_temoin2'       => $this->regleCip('temoin2_nom,temoin2_npi,temoin2_signature'),
         ], [
             'signature.required'        => 'La signature du membre est obligatoire.',
             'signature.starts_with'     => 'La signature du membre est illisible.',
@@ -143,21 +144,21 @@ public function soldes(Request $request): JsonResponse
             'temoin_npi.different'      => 'Le témoin doit être une autre personne que le membre.',
             'temoin_signature.required' => 'La signature du témoin est obligatoire.',
             'temoin_signature.starts_with' => 'La signature du témoin est illisible.',
-            'temoin2_nom.required'       => 'Le nom du second témoin est obligatoire.',
-            'temoin2_npi.required'       => 'Le NPI du second témoin est obligatoire.',
+            'temoin2_nom.required_with'  => 'Le nom du second témoin est obligatoire.',
+            'temoin2_npi.required_with'  => 'Le NPI du second témoin est obligatoire.',
             'temoin2_npi.digits'         => 'Le NPI du second témoin compte 10 chiffres.',
             'temoin2_npi.different'      => 'Les deux témoins doivent être des personnes différentes.',
-            'temoin2_signature.required' => 'La signature du second témoin est obligatoire.',
+            'temoin2_signature.required_with' => 'La signature du second témoin est obligatoire.',
             'temoin2_signature.starts_with' => 'La signature du second témoin est illisible.',
             'cip_membre.required'  => 'La photo de la carte CIP du membre est obligatoire.',
             'cip_temoin.required'  => 'La photo de la carte CIP du premier témoin est obligatoire.',
-            'cip_temoin2.required' => 'La photo de la carte CIP du second témoin est obligatoire.',
+            'cip_temoin2.required_with' => 'La photo de la carte CIP du second témoin est obligatoire.',
         ]);
 
         $membre = Membre::with('tontine')->findOrFail($data['membre_id']);
         $data['recu'] = "Je soussigné {$membre->nom}, reconnait avoir ramassé en tranche. "
               . "Je m'engage à respecter les articles 14 et 15 du règlement de l'association. "
-              . "J'accepte, ainsi que mes deux témoins, que la photo de nos cartes CIP soit conservée comme preuve de la remise "
+              . "J'accepte, ainsi que mes témoins, que la photo de nos cartes CIP soit conservée comme preuve de la remise "
               . "jusqu'à un an après la fin de la tontine. "
               . "Le présent document lui est délivré pour servir et valoir ce que de droit.";
         $data['signe_le']  = now();
@@ -170,7 +171,7 @@ public function soldes(Request $request): JsonResponse
             ], 422);
         }
 
-        $photos = array_intersect_key($data, array_flip(Distribution::CARTES_CIP));
+        $photos = array_filter(array_intersect_key($data, array_flip(Distribution::CARTES_CIP)));
         $distribution = DB::transaction(function () use ($data, $photos) {
             $distribution = Distribution::create(array_diff_key($data, $photos));
             foreach ($photos as $champ => $photo) {
@@ -190,9 +191,10 @@ public function soldes(Request $request): JsonResponse
     }
 
     /** Signature dessinée sur le téléphone : PNG en base64, ~300 Ko au plus (GD absent, on vérifie l'en-tête PNG). */
-    private function regleCip(): array
+    /** @param string|null $avec champs qui rendent la photo obligatoire (second témoin) ; null = toujours obligatoire. */
+    private function regleCip(?string $avec = null): array
     {
-        return ['required', 'string', 'max:2000000', 'starts_with:data:image/jpeg;base64,',
+        return [...($avec ? ['nullable', "required_with:$avec"] : ['required']), 'string', 'max:2000000', 'starts_with:data:image/jpeg;base64,',
             function ($attribute, $value, $fail) {
                 $jpeg = base64_decode(substr($value, 23), true);
                 if ($jpeg === false || ! str_starts_with($jpeg, "\xFF\xD8\xFF")) {
@@ -201,9 +203,9 @@ public function soldes(Request $request): JsonResponse
             }];
     }
 
-    private function regleSignature(string $illisible): array
+    private function regleSignature(string $illisible, ?string $avec = null): array
     {
-        return ['required', 'string', 'max:400000', 'starts_with:data:image/png;base64,',
+        return [...($avec ? ['nullable', "required_with:$avec"] : ['required']), 'string', 'max:400000', 'starts_with:data:image/png;base64,',
             function ($attribute, $value, $fail) use ($illisible) {
                 $png = base64_decode(substr($value, 22), true);
                 if ($png === false || ! str_starts_with($png, "\x89PNG\r\n\x1a\n")) {

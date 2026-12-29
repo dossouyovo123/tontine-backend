@@ -78,7 +78,7 @@ class SignatureDistributionTest extends TestCase
             ->assertJsonPath('note', 'Remis en espèces')
             ->assertJsonPath('recu', "Je soussigné Kossi Mensah, reconnait avoir ramassé en tranche. "
                 ."Je m'engage à respecter les articles 14 et 15 du règlement de l'association. "
-                ."J'accepte, ainsi que mes deux témoins, que la photo de nos cartes CIP soit conservée comme preuve de la remise "
+                ."J'accepte, ainsi que mes témoins, que la photo de nos cartes CIP soit conservée comme preuve de la remise "
                 ."jusqu'à un an après la fin de la tontine. "
                 .'Le présent document lui est délivré pour servir et valoir ce que de droit.')
             ->json('id');
@@ -130,13 +130,25 @@ class SignatureDistributionTest extends TestCase
         $this->assertSame(0, Distribution::count());
     }
 
-    public function test_une_distribution_exige_un_second_temoin_distinct_article_9(): void
+    public function test_un_seul_temoin_suffit(): void
     {
         $membre = $this->membre();
 
-        foreach (['temoin2_nom', 'temoin2_npi', 'temoin2_signature'] as $champ) {
-            $this->distribuer($membre, [$champ => null])->assertStatus(422)->assertJsonValidationErrors($champ);
-        }
+        $id = $this->distribuer($membre, [
+            'temoin2_nom' => null, 'temoin2_npi' => null, 'temoin2_signature' => null, 'cip_temoin2' => null,
+        ])->assertCreated()->assertJsonPath('temoin2', null)->json('id');
+
+        $this->assertNull(Distribution::find($id)->cip_temoin2);
+        Storage::disk('local')->assertMissing("cip/$id/temoin2.jpg");
+    }
+
+    public function test_un_second_temoin_commence_doit_etre_complet_et_distinct(): void
+    {
+        $membre = $this->membre();
+        $sansTemoin2 = ['temoin2_nom' => null, 'temoin2_npi' => null, 'temoin2_signature' => null, 'cip_temoin2' => null];
+
+        $this->distribuer($membre, ['temoin2_nom' => 'Koffi Dossou'] + $sansTemoin2)->assertStatus(422)
+            ->assertJsonValidationErrors(['temoin2_npi', 'temoin2_signature', 'cip_temoin2']);
         $this->distribuer($membre, ['temoin2_npi' => '0987654321'])->assertStatus(422)
             ->assertJsonPath('errors.temoin2_npi.0', 'Les deux témoins doivent être des personnes différentes.');
         $this->distribuer($membre, ['temoin2_npi' => '1234567890'])->assertStatus(422)
