@@ -87,11 +87,27 @@ class RegistreAnnuelTest extends TestCase
         $this->postJson('/api/v1/membres', [
             'nom' => 'afi', 'telephone' => '97', 'profession' => 'X', 'montant_libre' => 1234,
         ])->assertStatus(422)
-            ->assertJsonPath('errors.nom.0', 'Ce membre existe déjà : réinscrivez-le depuis sa fiche.')
+            ->assertJsonPath('errors.nom.0', 'Afi est déjà membre : réinscrivez-le pour 2027.')
             ->assertJsonPath('membre_existant.id', $afi->id)
             ->assertJsonPath('membre_existant.peut_reinscrire', true);
 
         $this->assertDatabaseMissing('tontines', ['montant' => 1234]);
+    }
+
+    public function test_un_doublon_non_reinscriptible_dit_pourquoi(): void
+    {
+        $this->postJson('/api/v1/membres', [
+            'nom' => 'Kodjo', 'telephone' => '97', 'profession' => 'X', 'tontine_id' => $this->tontine->id,
+        ])->assertCreated();
+        $this->postJson('/api/v1/membres', [
+            'nom' => 'kodjo', 'telephone' => '97', 'profession' => 'X', 'tontine_id' => $this->tontine->id,
+        ])->assertStatus(422)->assertJsonPath('errors.nom.0', 'Kodjo est déjà inscrit au registre 2027 (N° 1).');
+
+        $afi = $this->ancien(1, 'Afi');
+        $afi->update(['a_abandonne' => true]);
+        $this->postJson('/api/v1/membres', [
+            'nom' => 'Afi', 'telephone' => '97', 'profession' => 'X', 'tontine_id' => $this->tontine->id,
+        ])->assertStatus(422)->assertJsonPath('errors.nom.0', 'Afi a abandonné : il ne peut pas être réinscrit.');
     }
 
     public function test_en_2027_un_membre_non_reinscrit_ne_compte_plus(): void

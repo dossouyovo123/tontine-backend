@@ -88,9 +88,15 @@ class MembreController extends Controller
     $existant = Membre::whereRaw('LOWER(nom) = ?', [mb_strtolower($data['nom'])])->first();
 
     if ($existant) {
+        $annee = $this->calc->anneeRegistre();
+        $message = match (true) {
+            (bool) $existant->a_abandonne => "{$existant->nom} a abandonné : il ne peut pas être réinscrit.",
+            $existant->annee_registre >= $annee => "{$existant->nom} est déjà inscrit au registre $annee (N° {$existant->num_registre}).",
+            default => "{$existant->nom} est déjà membre : réinscrivez-le pour $annee.",
+        };
         return response()->json([
-            'message'         => 'Ce membre existe déjà : réinscrivez-le depuis sa fiche.',
-            'errors'          => ['nom' => ['Ce membre existe déjà : réinscrivez-le depuis sa fiche.']],
+            'message'         => $message,
+            'errors'          => ['nom' => [$message]],
             'membre_existant' => $this->formatMembre($existant->load('tontine')),
         ], 422);
     }
