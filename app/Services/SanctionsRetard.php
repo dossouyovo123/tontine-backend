@@ -8,8 +8,8 @@ use Carbon\Carbon;
 use App\Models\Membre;
 
 /**
- * Après 10 semaines de suite sans cotiser, les sanctions impayées du membre sont mises de côté (hors des totaux) :
- * elles reviennent s'il paie, et sont annulées pour de bon quand l'admin le marque abandonné.
+ * Après 10 semaines de suite sans cotiser, les sanctions impayées du membre sont mises de côté (hors des totaux)
+ * et, à partir du 2 janvier 2027, il est classé abandonné : ses sanctions mises de côté sont alors annulées.
  */
 class SanctionsRetard
 {
@@ -51,6 +51,13 @@ class SanctionsRetard
     public function apresPaiement(Membre $membre): void
     {
         $this->impayees($membre)->whereNotNull('mise_de_cote_le')->update(['mise_de_cote_le' => null]);
+    }
+
+    /** Même effet que « Marquer comme abandonné » par l'admin. */
+    public function abandonner(Membre $membre): void
+    {
+        $membre->update(['a_abandonne' => true, 'is_active' => false, 'abandonne_le' => now()]);
+        $this->apresAbandon($membre);
     }
 
     public function apresAbandon(Membre $membre): void

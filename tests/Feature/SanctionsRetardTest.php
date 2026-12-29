@@ -73,32 +73,41 @@ class SanctionsRetardTest extends TestCase
             ->assertJsonPath('totaux.sanctions_en_attente', 0);
     }
 
-    public function test_s_il_revient_et_paie_ses_sanctions_reviennent(): void
+    public function test_s_il_paie_avant_la_dixieme_semaine_il_reste_membre(): void
     {
         $membre = $this->membre();
-        for ($s = 1; $s <= 11; $s++) {
+        for ($s = 1; $s <= 9; $s++) {
             $this->dimancheApres($s);
         }
+        $this->payer($membre, 10);
 
-        $this->payer($membre, 12);
+        $this->dimancheApres(10);
 
-        $this->assertSame(0, $membre->sanctions()->whereNotNull('mise_de_cote_le')->count());
-        $this->getJson('/api/v1/dashboard')->assertJsonPath('totaux.sanctions_en_attente', 3000);
+        $this->assertFalse($membre->fresh()->a_abandonne);
+        $this->getJson('/api/v1/dashboard')->assertJsonPath('totaux.sanctions_en_attente', 3000); // le versement couvre la semaine 1, la 10 reste due
     }
 
-    public function test_marquer_abandonne_annule_les_sanctions_mises_de_cote(): void
+    public function test_l_annulation_des_sanctions_a_l_abandon_est_definitive(): void
     {
         $membre = $this->membre();
         for ($s = 1; $s <= 10; $s++) {
             $this->dimancheApres($s);
         }
 
-        $this->postJson("/api/v1/membres/{$membre->id}/abandonner")->assertOk();
-
-        $this->assertSame(10, $membre->sanctions()->whereNotNull('annulee_le')->count());
         $this->getJson("/api/v1/sanctions?membre_id={$membre->id}")->assertJsonPath('data.0.etat', 'annulee');
+        $this->postJson("/api/v1/membres/{$membre->id}/reactiver")->assertOk();
         $this->postJson('/api/v1/cotisations/encaisser', ['membre_id' => $membre->id, 'num_semaine' => 11, 'annee' => 2027]);
         $this->assertSame(10, $membre->sanctions()->whereNotNull('annulee_le')->count(), 'une annulation est définitive');
+    }
+
+    public function test_l_admin_peut_encore_marquer_un_abandon_lui_meme(): void
+    {
+        $membre = $this->membre();
+        $this->dimancheApres(1);
+
+        $this->postJson("/api/v1/membres/{$membre->id}/abandonner")->assertOk();
+
+        $this->assertTrue($membre->fresh()->a_abandonne);
     }
 
     public function test_une_sanction_payee_reste_comptee(): void
@@ -115,16 +124,32 @@ class SanctionsRetardTest extends TestCase
             ->assertJsonPath('totaux.sanctions_en_attente', 0);
     }
 
-    public function test_apres_son_retour_les_semaines_manquees_sont_de_nouveau_sanctionnees(): void
+    public function test_apres_dix_semaines_sans_payer_le_membre_est_classe_abandonne(): void
     {
         $membre = $this->membre();
-        for ($s = 1; $s <= 11; $s++) {
+        for ($s = 1; $s <= 9; $s++) {
             $this->dimancheApres($s);
         }
-        $this->payer($membre, 11); // le versement couvre d'abord la semaine 1, la plus ancienne
+        $this->assertFalse($membre->fresh()->a_abandonne, 'pas avant la 10e semaine');
 
-        $this->dimancheApres(12);
+        $this->dimancheApres(10);
 
-        $this->assertSame(11, $membre->sanctions()->count());
+        $membre->refresh();
+        $this->assertTrue($membre->a_abandonne);
+        $this->assertFalse($membre->is_active);
+        $this->assertSame(10, $membre->sanctions()->whereNotNull('annulee_le')->count());
+        $this->getJson("/api/v1/membres/{$membre->id}")->assertOk()
+            ->assertJsonPath('reglement_abandon.perd_tout', true);
+    }
+
+    public function test_un_membre_qui_paie_par_mois_n_est_pas_classe_abandonne_automatiquement(): void
+    {
+        $membre = $this->membre();
+        $membre->update(['frequence' => 'mensuel']);
+        for ($s = 1; $s <= 12; $s++) {
+            $this->dimancheApres($s);
+        }
+
+        $this->assertFalse($membre->fresh()->a_abandonne);
     }
 }

@@ -232,8 +232,7 @@ public function update(Request $request, Membre $membre): JsonResponse
             return response()->json(['message' => 'Déjà marqué abandonné.'], 422);
         }
 
-        $membre->update(['a_abandonne' => true, 'is_active' => false, 'abandonne_le' => now()]);
-        app(SanctionsRetard::class)->apresAbandon($membre);
+        app(SanctionsRetard::class)->abandonner($membre);
         $membre->refresh();
 
         return response()->json([

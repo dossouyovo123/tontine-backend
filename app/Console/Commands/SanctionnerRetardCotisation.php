@@ -5,7 +5,7 @@ namespace App\Console\Commands;
 use App\Models\Cotisation;
 use App\Models\Membre;
 use App\Models\Sanction;
-use App\Services\{SanctionsRetard, TontineCalcService, Versement};
+use App\Services\{ReglementAbandon, SanctionsRetard, TontineCalcService, Versement};
 use Carbon\Carbon;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -83,6 +83,7 @@ class SanctionnerRetardCotisation extends Command
             }
             $sansPayer = $this->retards->semainesSansPayer($membre, $annee, $semaine);
             if ($membre->frequence !== 'mensuel' && $sansPayer > SanctionsRetard::SEUIL) {
+                $this->abandonAuto($membre, $isDry);
                 continue;
             }
 
@@ -116,6 +117,7 @@ class SanctionnerRetardCotisation extends Command
             }
             if (! $isDry && $membre->frequence !== 'mensuel' && $sansPayer >= SanctionsRetard::SEUIL) {
                 $this->retards->mettreDeCote($membre);
+                $this->abandonAuto($membre, $isDry);
             }
             $created++;
             $this->line(" → Membre #$membreId — sanction 300  créée");
@@ -126,6 +128,16 @@ class SanctionnerRetardCotisation extends Command
         $this->info("Doublons ignorés  : $skipped");
 
         return self::SUCCESS;
+    }
+
+    // Règlement 2027 : 10 semaines de suite sans cotiser valent abandon (l'admin peut le réactiver).
+    private function abandonAuto(Membre $membre, bool $isDry): void
+    {
+        if ($isDry || now()->lt(Carbon::parse(ReglementAbandon::DEBUT))) {
+            return;
+        }
+        $this->retards->abandonner($membre);
+        $this->line(" → Membre #{$membre->id} classé abandonné (" . SanctionsRetard::SEUIL . ' semaines sans cotiser)');
     }
 
     private function moisPaye(Membre $membre, int $annee, int $semaine): bool
