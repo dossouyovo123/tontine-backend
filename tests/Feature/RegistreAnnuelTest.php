@@ -70,6 +70,16 @@ class RegistreAnnuelTest extends TestCase
         $this->assertSame(['Kodjo'], $registre2027->pluck('nom')->all());
     }
 
+    public function test_l_accueil_ne_compte_que_le_registre_de_l_annee(): void
+    {
+        $this->ancien(1, 'Afi');
+        $this->postJson('/api/v1/membres', [
+            'nom' => 'Nouveau', 'telephone' => '97', 'profession' => 'X', 'tontine_id' => $this->tontine->id,
+        ])->assertCreated();
+
+        $this->getJson('/api/v1/dashboard')->assertJsonPath('membres.total', 1)->assertJsonPath('membres.actifs', 1);
+    }
+
     public function test_le_nom_d_un_ancien_membre_renvoie_vers_la_reinscription(): void
     {
         $this->ancien(1, 'Afi');

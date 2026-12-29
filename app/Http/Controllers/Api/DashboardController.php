@@ -59,11 +59,12 @@ $collecte = (int) Cotisation::where('cotisations.num_semaine', $semaine)
             'evolution'        => $this->evolution($semaine, $annee),
 
             'membres' => [
-                'total'     => (int) Membre::count(),
+                // Le registre de l'année : un membre déjà inscrit pour l'an prochain n'y compte pas encore.
+                'total'     => (int) Membre::inscritsEn($annee)->count(),
                 'actifs'    => $totalActifs,
-                'inactifs'  => (int) Membre::where('is_active', false)
+                'inactifs'  => (int) Membre::inscritsEn($annee)->where('is_active', false)
                                            ->where('a_abandonne', false)->count(),
-                'abandonnes'=> (int) Membre::abandonnes()->count(),
+                'abandonnes'=> (int) Membre::inscritsEn($annee)->abandonnes()->count(),
             ],
 
             // ── CLÉS EXPLICITES AVEC TYPES INT ────────────────────
