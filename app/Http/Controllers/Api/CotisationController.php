@@ -77,17 +77,26 @@ class CotisationController extends Controller
             ->groupBy('membre_id')
             ->map(fn ($c) => $c->pluck('num_semaine')->all());
 
+        // Semaines payées avant celle affichée : le reste, depuis l'inscription, est en retard et sera payé en premier.
+        $payeesAvant = Cotisation::where('annee', $annee)
+            ->where('num_semaine', '<', $semaine)
+            ->where('statut', 'paye')
+            ->get(['membre_id', 'num_semaine'])
+            ->groupBy('membre_id')
+            ->map(fn ($c) => $c->pluck('num_semaine')->all());
+
         $mois = $this->versement->semainesDuMois($annee, $semaine);
         $duMois = Cotisation::where('annee', $annee)->whereIn('num_semaine', $mois)
             ->whereIn('membre_id', $membres->where('frequence', 'mensuel')->pluck('id'))
             ->get()->groupBy('membre_id');
 
-        $liste = $membres->map(function ($m) use ($cotisations, $avances, $semaine, $annee, $mois, $duMois) {
+        $liste = $membres->map(function ($m) use ($cotisations, $avances, $payeesAvant, $semaine, $annee, $mois, $duMois) {
             $cot = $cotisations->get($m->id);
             if (! $cot?->montant && $semaine < $this->versement->premiereSemaineDue($m, $annee)) {
                 // Semaine d'avant l'inscription : rien à encaisser.
                 return ['membre_id' => $m->id, 'nom' => $m->nom, 'telephone' => $m->telephone, 'statut' => 'non_du',
-                    'paye' => false, 'montant_paye' => 0, 'reste' => 0, 'cotisation_id' => null, 'avance_jusqu_a' => null];
+                    'paye' => false, 'montant_paye' => 0, 'reste' => 0, 'cotisation_id' => null, 'avance_jusqu_a' => null,
+                    'retards' => []];
             }
             $avance = null;
             for ($s = $semaine + 1; in_array($s, $avances->get($m->id, []), true); $s++) {
@@ -109,6 +118,10 @@ class CotisationController extends Controller
                     ? $cot->encaisse_le->timezone(config('tontine.timezone'))->format('H:i')
                     : null,
                 'avance_jusqu_a' => $avance,
+                'retards'        => array_values(array_diff(
+                    array_filter($this->versement->ordre($m, $annee, $semaine), fn ($s) => $s < $semaine),
+                    $payeesAvant->get($m->id, []),
+                )),
                 'frequence'      => $m->frequence ?? 'hebdo',
                 'reste_du_mois'  => $m->frequence === 'mensuel'
                     ? collect($mois)->filter(fn ($s) => $s >= $this->versement->premiereSemaineDue($m, $annee))

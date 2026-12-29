@@ -155,6 +155,19 @@ class VersementLibreTest extends TestCase
         $this->assertSame(8, $ligne['avance_jusqu_a']);
     }
 
+    public function test_la_liste_de_la_semaine_donne_les_semaines_en_retard(): void
+    {
+        $enRetard = $this->membre('2027-01-23'); // doit depuis la semaine 4
+        $this->encaisser($enRetard, 5000)->assertCreated(); // semaine 4 partielle
+        $aJour = $this->membre('2027-02-06');
+
+        $lignes = collect($this->getJson('/api/v1/cotisations/semaine/6?annee=2027')->assertOk()->json('membres'))
+            ->keyBy('membre_id');
+
+        $this->assertSame([4, 5], $lignes[$enRetard->id]['retards']);
+        $this->assertSame([], $lignes[$aJour->id]['retards']);
+    }
+
     public function test_les_retards_passent_d_abord_des_2026(): void
     {
         $this->travelTo('2026-12-26 10:00:00');
