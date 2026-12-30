@@ -42,13 +42,15 @@ class Versement
         ]));
     }
 
-    /** Semaines dont le samedi tombe dans le même mois que celui de $semaine. */
+    /**
+     * Mois d'un salarié : du 2e samedi du mois au 1er samedi du mois suivant, le temps de toucher sa paie.
+     * Le 1er samedi de l'année est donc seul : il relève de la paie de décembre.
+     */
     public function semainesDuMois(int $annee, int $semaine): array
     {
-        $mois = $this->calc->dateSamedi($semaine, $annee)->month;
+        $mois = fn (int $s) => $this->calc->dateSamedi($s, $annee)->subWeek()->format('Y-m');
 
-        return array_values(array_filter(range(1, self::DERNIERE_SEMAINE),
-            fn ($s) => $this->calc->dateSamedi($s, $annee)->month === $mois));
+        return array_values(array_filter(range(1, self::DERNIERE_SEMAINE), fn ($s) => $mois($s) === $mois($semaine)));
     }
 
     public function estDernierSamediDuMois(int $annee, int $semaine): bool

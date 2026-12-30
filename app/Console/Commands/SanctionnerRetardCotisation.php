@@ -76,8 +76,8 @@ class SanctionnerRetardCotisation extends Command
                 continue;
             }
             if ($membre->frequence === 'mensuel') {
-                // Une seule sanction, au dernier samedi du mois, si le mois n'est pas soldé.
-                if (! $this->versement->estDernierSamediDuMois($annee, $semaine) || $this->moisPaye($membre, $annee, $semaine)) {
+                // Une seule sanction, au dernier samedi de son mois, si le mois n'est pas soldé ; jamais pour le seul 1er samedi de l'année.
+                if ($semaine === 1 || ! $this->versement->estDernierSamediDuMois($annee, $semaine) || $this->moisPaye($membre, $annee, $semaine)) {
                     continue;
                 }
             }
