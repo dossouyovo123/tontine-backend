@@ -7,7 +7,8 @@ use Carbon\Carbon;
 
 /**
  * Ordre dans lequel un versement libre remplit les semaines (à partir du cycle 2026) :
- * d'abord les retards depuis l'inscription, puis la semaine choisie, puis l'avance jusqu'à la semaine 52.
+ * d'abord la semaine choisie (le mois entier pour un salarié), puis les retards du plus récent au plus ancien,
+ * puis l'avance jusqu'à la semaine 52.
  */
 class Versement
 {
@@ -28,10 +29,17 @@ class Versement
             return [];
         }
 
-        return [
-            ...($debut < $semaine ? range($debut, $semaine - 1) : []),
-            ...range(max($semaine, $debut), self::DERNIERE_SEMAINE),
-        ];
+        $semaine = max($semaine, $debut);
+        $mois = $membre->frequence === 'mensuel' ? $this->semainesDuMois($annee, $semaine) : [$semaine];
+        $debutMois = max(min($mois), $debut);
+        $finMois = max($mois);
+
+        return array_values(array_unique([
+            ...range($semaine, $debutMois),
+            ...range($semaine, $finMois),
+            ...range($debutMois, $debut),
+            ...range($finMois, self::DERNIERE_SEMAINE),
+        ]));
     }
 
     /** Semaines dont le samedi tombe dans le même mois que celui de $semaine. */

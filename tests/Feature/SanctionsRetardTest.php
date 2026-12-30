@@ -84,7 +84,7 @@ class SanctionsRetardTest extends TestCase
         $this->dimancheApres(10);
 
         $this->assertFalse($membre->fresh()->a_abandonne);
-        $this->getJson('/api/v1/dashboard')->assertJsonPath('totaux.sanctions_en_attente', 3000); // le versement couvre la semaine 1, la 10 reste due
+        $this->getJson('/api/v1/dashboard')->assertJsonPath('totaux.sanctions_en_attente', 2700); // la semaine 10 est payée : 9 sanctions
     }
 
     public function test_l_annulation_des_sanctions_a_l_abandon_est_definitive(): void

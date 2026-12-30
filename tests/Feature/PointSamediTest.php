@@ -66,7 +66,7 @@ class PointSamediTest extends TestCase
 
     public function test_un_paiement_parti_sur_un_retard_compte_le_samedi_ou_il_est_recu(): void
     {
-        $this->encaisser($this->membre('Gilbert', '2027-01-30'), 10000); // doit depuis la semaine 5
+        $this->encaisser($this->membre('Gilbert', '2027-01-30'), 10000, 5); // retard choisi à la main
 
         $point = $this->point();
 

@@ -69,6 +69,49 @@ class MembresMensuelsTest extends TestCase
         $this->assertSame([1, 2, 3, 4, 5, 6, 7, 8, 9], $this->payees($membre));
     }
 
+    public function test_le_mois_en_cours_passe_avant_les_mois_en_retard(): void
+    {
+        $membre = $this->membre(); // janvier (semaines 1 à 5) jamais payé
+        $this->travelTo('2027-02-06 10:00:00');
+        $this->postJson('/api/v1/cotisations/encaisser', ['membre_id' => $membre->id, 'num_semaine' => 6, 'annee' => 2027])
+            ->assertCreated()->assertJsonPath('verse', 40000);
+        $this->assertSame([6, 7, 8, 9], $this->payees($membre));
+
+        $this->travelTo('2027-03-06 10:00:00');
+        $this->postJson('/api/v1/cotisations/encaisser', [
+            'membre_id' => $membre->id, 'num_semaine' => 10, 'annee' => 2027, 'montant' => 80000,
+        ])->assertCreated();
+
+        // Mars (10 à 13), puis janvier en remontant : seul le 2 janvier reste dû.
+        $this->assertSame([2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13], $this->payees($membre));
+    }
+
+    public function test_le_mois_entier_passe_avant_les_retards_meme_paye_au_milieu_du_mois(): void
+    {
+        $membre = $this->membre();
+        $this->travelTo('2027-02-20 10:00:00');
+
+        $reponse = $this->postJson('/api/v1/cotisations/encaisser', [
+            'membre_id' => $membre->id, 'num_semaine' => 8, 'annee' => 2027, 'montant' => 50000,
+        ])->assertCreated();
+
+        $this->assertSame([8, 7, 6, 9, 5], array_column($reponse->json('repartition'), 'num_semaine'));
+    }
+
+    public function test_un_ancien_samedi_reste_du_sans_nouvelle_sanction(): void
+    {
+        $membre = $this->membre();
+        $this->travelTo('2027-01-31 08:00:00');
+        $this->artisan('tontine:sanctionner-retard', ['--semaine' => 5])->assertSuccessful();
+        $this->travelTo('2027-02-06 10:00:00');
+        $this->postJson('/api/v1/cotisations/encaisser', ['membre_id' => $membre->id, 'num_semaine' => 6, 'annee' => 2027])->assertCreated();
+
+        $this->travelTo('2027-02-28 08:00:00');
+        $this->artisan('tontine:sanctionner-retard', ['--semaine' => 9])->assertSuccessful();
+
+        $this->assertSame(1, $membre->sanctions()->count());
+    }
+
     public function test_la_liste_d_encaissement_donne_le_reste_du_mois(): void
     {
         $membre = $this->membre();

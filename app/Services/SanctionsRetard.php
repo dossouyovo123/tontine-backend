@@ -22,7 +22,7 @@ class SanctionsRetard
         $dernierePayee = (int) Cotisation::where('membre_id', $membre->id)->where('annee', $annee)
             ->where('num_semaine', '<=', $semaine)->whereIn('statut', ['paye', 'partiel'])
             ->max('num_semaine');
-        // Le versement libre couvre d'abord les plus vieilles semaines : la date du dernier versement compte aussi.
+        // Un versement peut ne payer que d'anciennes semaines : sa date compte aussi.
         $dernierVersement = CotisationVersement::actifs()
             ->whereHas('cotisation', fn ($q) => $q->where('membre_id', $membre->id))
             ->max('encaisse_le');

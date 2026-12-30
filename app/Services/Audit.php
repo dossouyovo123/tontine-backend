@@ -41,6 +41,24 @@ class Audit
         return $diff;
     }
 
+    /** [1, 4, 5, 6] => « semaines 1, 4 à 6 » : un versement peut couvrir des semaines qui ne se suivent pas. */
+    public static function semaines(array $semaines): string
+    {
+        sort($semaines);
+        $plages = [];
+        foreach ($semaines as $s) {
+            $derniere = array_key_last($plages);
+            if ($derniere !== null && $plages[$derniere][1] === $s - 1) {
+                $plages[$derniere][1] = $s;
+            } else {
+                $plages[] = [$s, $s];
+            }
+        }
+
+        return (count($semaines) > 1 ? 'semaines ' : 'semaine ')
+            .implode(', ', array_map(fn ($p) => $p[0] === $p[1] ? $p[0] : "$p[0] à $p[1]", $plages));
+    }
+
     public static function montantFr(int $montant): string
     {
         return number_format($montant, 0, ',', ' ');
