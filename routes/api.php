@@ -9,7 +9,7 @@ use App\Http\Controllers\Api\DistributionController;
 use App\Http\Controllers\Api\ComplementController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\TontineController; // ← NOUVEAU
-use App\Http\Controllers\Api\{AdminController, AuditController, BeneficeController, CaisseController, DepenseController};
+use App\Http\Controllers\Api\{AdminController, AuditController, BeneficeController, CaisseController, DepenseController, PointSamediController};
 
 /*
 |--------------------------------------------------------------------------
@@ -57,6 +57,7 @@ Route::prefix('v1')->group(function () {
             Route::prefix('cotisations')->group(function () {
                 Route::post('encaisser',            [CotisationController::class, 'encaisser']);
                 Route::get ('semaine/{semaine?}',   [CotisationController::class, 'semaine']);
+                Route::get ('point/{semaine}',      [PointSamediController::class, 'show'])->whereNumber('semaine');
                 Route::get ('/',                    [CotisationController::class, 'index']);
                 Route::put ('{cotisation}/annuler', [CotisationController::class, 'annuler']);
             });
