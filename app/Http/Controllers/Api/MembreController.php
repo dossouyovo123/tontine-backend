@@ -80,7 +80,7 @@ class MembreController extends Controller
         'profession' => 'required|string',
         'tontine_id' => 'required_without:montant_libre|exists:tontines,id',
         'montant_libre' => 'sometimes|integer|min:100|max:10000000',
-        'frequence'  => 'sometimes|in:hebdo,mensuel',
+        'frequence'  => 'sometimes|in:hebdo,mensuel,journalier',
     ]);
 
     // ── Vérification doublon par nom (insensible à la casse) ──
@@ -202,7 +202,7 @@ public function update(Request $request, Membre $membre): JsonResponse
         'is_active'  => 'sometimes|boolean',
         'tontine_id' => 'sometimes|exists:tontines,id', // ← AJOUT
         'montant_libre' => 'sometimes|integer|min:100|max:10000000',
-        'frequence'  => 'sometimes|in:hebdo,mensuel',
+        'frequence'  => 'sometimes|in:hebdo,mensuel,journalier',
     ]);
 
     $membre->update($this->avecTontine($data));
@@ -331,7 +331,7 @@ public function update(Request $request, Membre $membre): JsonResponse
         $data = $request->validate([
             'tontine_id'    => 'sometimes|exists:tontines,id',
             'montant_libre' => 'sometimes|integer|min:100|max:10000000',
-            'frequence'     => 'sometimes|in:hebdo,mensuel',
+            'frequence'     => 'sometimes|in:hebdo,mensuel,journalier',
         ]);
         $annee = $this->calc->anneeRegistre();
 
@@ -409,6 +409,7 @@ public function update(Request $request, Membre $membre): JsonResponse
         'est_eligible_moto'           => $m->est_eligible_moto,
         'perd_argent_si_abandon'      => $m->perd_argent_si_abandon,
         'montant_cotisation'          => $m->montant_cotisation,
+        'montant_journalier'          => $m->montant_journalier,
         'frequence'                   => $m->frequence ?? 'hebdo',
         'tontine_id'                  => $m->tontine_id,
         'tontine' => $m->tontine ? [

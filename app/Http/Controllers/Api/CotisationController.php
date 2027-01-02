@@ -273,6 +273,11 @@ private function montantParDefaut(Membre $membre, int $annee, int $semaine, $res
         }
     }
 
+    // Journalier : un seul jour par défaut ; l'admin saisit un autre montant s'il veut plus.
+    if ($membre->frequence === 'journalier' && $restes->isNotEmpty()) {
+        return min($membre->montant_journalier, $restes->first());
+    }
+
     return $restes->first();
 }
 

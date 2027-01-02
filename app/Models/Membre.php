@@ -34,6 +34,7 @@ class Membre extends Model
         'est_eligible_moto',
         'perd_argent_si_abandon',
         'montant_cotisation',
+        'montant_journalier',
         'total_distributions_recues',
         // ── Dû (ce que le membre doit À LA TONTINE) ───────────
         'du_vers_tontine',
@@ -94,9 +95,23 @@ class Membre extends Model
 
     // ── Accessors existants ────────────────────────────────────
 
+    /** Nombre de jours de paiement d'un journalier : du lundi au samedi. */
+    public const JOURS_SEMAINE = 6;
+
+    /** Mise de la semaine : pour un journalier, 6 jours ; sinon le montant de la tontine. */
     public function getMontantCotisationAttribute(): int
     {
-        return $this->tontine?->montant ?? \App\Services\TontineCalcService::MONTANT_HEBDO;
+        $base = $this->tontine?->montant ?? \App\Services\TontineCalcService::MONTANT_HEBDO;
+
+        return $this->frequence === 'journalier' ? $base * self::JOURS_SEMAINE : $base;
+    }
+
+    /** Montant d'un jour (null si le membre n'est pas journalier). */
+    public function getMontantJournalierAttribute(): ?int
+    {
+        return $this->frequence === 'journalier'
+            ? ($this->tontine?->montant ?? \App\Services\TontineCalcService::MONTANT_HEBDO)
+            : null;
     }
 
     /** Année de tontine à afficher : celle du calendrier, ou déjà la suivante pour un membre inscrit fin décembre. */

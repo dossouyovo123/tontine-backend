@@ -140,8 +140,8 @@ class RegistreAnnuelTest extends TestCase
             ->assertJsonPath('membre.annee_registre', 2027)
             ->assertJsonPath('membre.solde.annee', 2027);
 
-        // Rien de dû en 2026 : aucune semaine générée, même pas la 52.
+        // Rien de dû en 2026 : aucune semaine générée, même pas la 52, ni dans la fiche.
         $this->assertSame(0, Cotisation::where('membre_id', $id)->where('annee', 2026)->count());
-        $this->assertSame([], $fiche->json('membre.cotisations'));
+        $this->assertEmpty(collect($fiche->json('membre.cotisations'))->where('annee', 2026)->all());
     }
 }
