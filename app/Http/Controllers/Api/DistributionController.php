@@ -30,10 +30,14 @@ class DistributionController extends Controller
     // Accepte per_page depuis le client, plafonné à 5000 pour éviter les abus
     $perPage = min((int) ($request->per_page ?? 20), 5000);
 
+    // Une tontine annuelle se règle à part : ne montrer que les distributions de l'année demandée.
+    $annee = $request->validate(['annee' => 'sometimes|integer|min:2020|max:2100'])['annee'] ?? null;
+
     $distributions = Distribution::with([
             'membre' => fn($q) => $q->withTrashed()->with('tontine'),
         ])
         ->when($request->membre_id, fn($q, $id) => $q->where('membre_id', $id))
+        ->when($annee, fn($q, $annee) => $q->whereYear('date_distribution', $annee))
         ->orderByDesc('date_distribution')
         ->paginate($perPage);
 
